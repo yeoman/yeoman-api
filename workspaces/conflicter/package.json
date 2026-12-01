@@ -36,27 +36,22 @@
     "test": "vitest run --coverage"
   },
   "dependencies": {
+    "@yeoman/file-util": "^1.0.0",
     "@yeoman/transform": "^3.0.0",
-    "binary-extensions": "^3.1.0",
     "cli-table": "^0.3.11",
     "dateformat": "^5.0.3",
     "diff": "^9.0.0",
-    "isbinaryfile": "^5.0.4",
     "mem-fs-editor": "^12.0.4",
     "minimatch": "^11.0.8",
     "p-transform": "^5.0.1",
     "pretty-bytes": "^7.1.0",
-    "slash": "^5.1.0",
-    "textextensions": "^6.11.0"
+    "slash": "^5.1.0"
   },
   "devDependencies": {
     "@types/cli-table": "^0.3.4",
     "@types/dateformat": "^5.0.3",
     "@types/node": "^22.5.0",
     "@yeoman/adapter": "*"
-  },
-  "acceptDependencies": {
-    "isbinaryfile": "^6.0.0"
   },
   "peerDependencies": {
     "@types/node": ">=20.14.8",

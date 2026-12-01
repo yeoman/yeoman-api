@@ -5,6 +5,7 @@ import process from 'node:process';
 import { Buffer } from 'node:buffer';
 import type { InputOutputAdapter } from '@yeoman/adapter/types';
 import type { ColoredMessage, QueuedAdapter } from '@yeoman/types';
+import { isBinary } from '@yeoman/file-util';
 import type expand from '@inquirer/expand';
 import type { Separator } from '@inquirer/expand';
 import { type Change, ChangeObject, DiffLinesOptionsNonabortable, DiffWordsOptionsNonabortable, diffLines, diffWords } from 'diff';
@@ -12,7 +13,7 @@ import { type FileTransform, loadFile } from 'mem-fs';
 import type { MemFsEditorFile } from 'mem-fs-editor';
 import { clearFileState, setModifiedFileState } from 'mem-fs-editor/state';
 import { transform } from 'p-transform';
-import { binaryDiff, isBinary } from './binary-diff.js';
+import { binaryDiff } from './binary-diff.js';
 
 const statusToSkipFile = [
   'skip',
