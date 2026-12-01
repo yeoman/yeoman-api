@@ -15,6 +15,9 @@
     "workspaces/eslint": {
       "component": "@yeoman/eslint"
     },
+    "workspaces/file-util": {
+      "component": "@yeoman/file-util"
+    },
     "workspaces/namespace": {
       "component": "@yeoman/namespace"
     },

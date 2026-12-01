@@ -2,6 +2,7 @@
   "workspaces/adapter": "5.2.0",
   "workspaces/conflicter": "4.3.0",
   "workspaces/eslint": "1.1.0",
+  "workspaces/file-util": "0.0.0",
   "workspaces/namespace": "2.1.0",
   "workspaces/transform": "3.0.0",
   "workspaces/types": "1.14.0"

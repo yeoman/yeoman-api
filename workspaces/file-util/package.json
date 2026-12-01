@@ -1,0 +1,57 @@
+{
+  "name": "@yeoman/file-util",
+  "version": "0.0.0",
+  "private": false,
+  "description": "File utilities for yeoman's generator/environment stack",
+  "keywords": [
+    "yeoman",
+    "api"
+  ],
+  "homepage": "http://yeoman.io",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yeoman/yeoman-api.git"
+  },
+  "license": "MIT",
+  "author": "The Yeoman Team",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "prebuild": "npm run clean",
+    "build": "tsc",
+    "clean": "rimraf dist",
+    "clean-all": "npm run clean && rimraf node_modules",
+    "precommit": "lint-staged",
+    "prepare": "npm run build",
+    "pretest": "tsc -p tsconfig.test.json",
+    "test": "vitest run --coverage"
+  },
+  "dependencies": {
+    "binary-extensions": "^3.2.0",
+    "isbinaryfile": "^5.0.7",
+    "text-extensions": "^3.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.17"
+  },
+  "acceptDependencies": {
+    "isbinaryfile": "^6.0.0"
+  },
+  "engines": {
+    "node": "20 || >=22"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}
