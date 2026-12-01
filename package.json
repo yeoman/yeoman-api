@@ -9,6 +9,7 @@
     "workspaces/adapter",
     "workspaces/types",
     "workspaces/transform",
+    "workspaces/file-util",
     "workspaces/conflicter"
   ],
   "scripts": {
