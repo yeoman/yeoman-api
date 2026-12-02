@@ -3,6 +3,7 @@
   "workspaces/conflicter": "4.4.0",
   "workspaces/eslint": "1.1.0",
   "workspaces/file-util": "1.0.0",
+  "workspaces/storage": "0.0.0",
   "workspaces/namespace": "2.1.0",
   "workspaces/transform": "3.0.0",
   "workspaces/types": "1.14.0"

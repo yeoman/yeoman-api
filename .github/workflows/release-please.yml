@@ -17,6 +17,7 @@ on:
           - workspaces/eslint
           - workspaces/file-util
           - workspaces/namespace
+          - workspaces/storage
           - workspaces/transform
           - workspaces/types
       dist-tag:

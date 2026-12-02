@@ -18,6 +18,9 @@
     "workspaces/file-util": {
       "component": "@yeoman/file-util"
     },
+    "workspaces/storage": {
+      "component": "@yeoman/storage"
+    },
     "workspaces/namespace": {
       "component": "@yeoman/namespace"
     },
