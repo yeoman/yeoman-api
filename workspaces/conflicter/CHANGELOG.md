@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [4.4.0](https://github.com/yeoman/yeoman-api/compare/@yeoman/conflicter@4.3.0...@yeoman/conflicter@4.4.0) (2026-12-01)
+
+
+### Features
+
+* **conflicter:** detect binary files with @yeoman/file-util ([#397](https://github.com/yeoman/yeoman-api/issues/397)) ([c9c5830](https://github.com/yeoman/yeoman-api/commit/c9c5830178c3bbabc5eb4218b4e4637b07710cb0))
+
 ## [4.3.0](https://github.com/yeoman/yeoman-api/compare/@yeoman/conflicter@4.2.0...@yeoman/conflicter@4.3.0) (2026-11-18)
 
 ### Features
