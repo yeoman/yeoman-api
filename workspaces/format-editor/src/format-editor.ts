@@ -1,0 +1,409 @@
+/**
+ * The template a renderer renders.
+ */
+export type FormatFile = {
+  /** The template file. */
+  sourcePath: string;
+  /** The path the file is written to, before rendering. */
+  destinationPath: string;
+  /** The destination given to the method. */
+  to: string;
+  /** The contents of the template. */
+  contents: Buffer;
+};
+
+/**
+ * The rendered file. `path` defaults to the destination path.
+ */
+export type FormatResult = { path?: string; contents: string | Buffer };
+
+export type FormatRender<Data, Options> = (file: FormatFile, data: Data, options?: Options) => FormatResult;
+
+export type AsyncFormatRender<Data, Options> = (file: FormatFile, data: Data, options?: Options) => FormatResult | Promise<FormatResult>;
+
+/**
+ * A render format: how its templates are rendered.
+ */
+export type RenderFormat<Data, Options> = {
+  /** Renders a template; enables `render()`. */
+  render?: FormatRender<Data, Options>;
+  /** Renders a template for `renderAsync()`, `render` by default. */
+  renderAsync?: AsyncFormatRender<Data, Options>;
+};
+
+/**
+ * A value merged into another: every property optional, at every level.
+ */
+export type MergeValue<Value> = Value extends unknown[]
+  ? Value
+  : Value extends object
+    ? { [Key in keyof Value]?: MergeValue<Value[Key]> }
+    : Value;
+
+/**
+ * A merge format: how its files are read and merged. Without `merge`, `parse` and `stringify` merge with
+ * `deepMerge()`.
+ */
+export type MergeFormat<Value, Options> = {
+  /** Converts a file to a value; enables `read()` of a format editor. */
+  parse?: (file: { path: string; contents: Buffer }) => Value;
+  /** Converts a value to the contents of a file. */
+  stringify?: (value: Value, options?: Options) => string | Buffer;
+  /**
+   * Merges a value into the current contents of a file, undefined when it doesn't exist, and returns the new contents.
+   * Implemented by a format which keeps what parsing loses, like comments.
+   */
+  merge?: (file: { path: string; contents: Buffer | undefined }, value: MergeValue<Value>, options?: Options) => string | Buffer;
+};
+
+/**
+ * Edits the contents of a file: gets the current contents, returns the new ones.
+ */
+export type EditCallback = (contents: string, filepath: string) => string;
+
+export type EditOptions = {
+  /** Edit an empty file when the file doesn't exist. */
+  create?: boolean;
+  /** Do nothing when the file doesn't exist, instead of throwing. */
+  ignoreNonExisting?: boolean;
+};
+
+type FileTransform<Result> = (file: { sourcePath: string; destinationPath: string; contents: Buffer }) => Result;
+type FileTransformResult = { path: string; contents: string | Buffer };
+
+/**
+ * The options of `render()` and `renderAsync()`: the options of the editor's `copy()`, and the options of the
+ * renderer.
+ */
+export type RenderOptions<Options> = {
+  /** The options given to the renderer. */
+  renderOptions?: Options;
+  fromBasePath?: string;
+  globOptions?: Record<string, unknown>;
+  ignoreNoMatch?: boolean;
+  noGlob?: boolean;
+  append?: boolean;
+};
+
+/**
+ * The part of a mem-fs-editor a format editor uses. Any copy of mem-fs-editor fits.
+ */
+export type FormatEditorBase = {
+  copy(from: string | string[], to: string, options?: { fileTransform?: FileTransform<FileTransformResult> }): void;
+  copyAsync(
+    from: string | string[],
+    to: string,
+    options?: { fileTransform?: FileTransform<FileTransformResult | Promise<FileTransformResult>> },
+  ): Promise<void>;
+  exists(filepath: string): boolean;
+  read(filepath: string, options: { raw: true; defaults: null }): Buffer | null;
+  write(filepath: string, contents: string | Buffer): unknown;
+};
+
+const required = <T>(value: T | undefined, method: string, needed: string): T => {
+  if (value === undefined) {
+    throw new Error(`${method}() needs a format with \`${needed}\``);
+  }
+
+  return value;
+};
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> => {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+
+  const prototype = Object.getPrototypeOf(value) as unknown;
+  return prototype === Object.prototype || prototype === null;
+};
+
+/**
+ * Merges `source` into `target`, returning a new value: plain objects are merged at every level, any other value of
+ * `source` (an array included) replaces the target's, and an undefined one keeps it. A `__proto__` key of `source`, as
+ * `JSON.parse()` gives, is ignored, as `extendJSON()` of mem-fs-editor does.
+ */
+export const deepMerge = <Value>(target: Value, source: MergeValue<Value>): Value => {
+  if (!isPlainObject(target) || !isPlainObject(source)) {
+    return (source === undefined ? target : source) as Value;
+  }
+
+  const merged: Record<string, unknown> = { ...target };
+  for (const [key, value] of Object.entries(source)) {
+    if (key !== '__proto__') {
+      // Only the own properties of the target: an inherited one, as `toString`, is no value of it.
+      merged[key] = deepMerge(Object.hasOwn(merged, key) ? merged[key] : undefined, value);
+    }
+  }
+
+  return merged as Value;
+};
+
+const toTransformResult = (file: { destinationPath: string }, result: FormatResult): FileTransformResult => ({
+  path: result.path ?? file.destinationPath,
+  contents: result.contents,
+});
+
+/**
+ * A render editor: renders templates to their destinations.
+ */
+export class RenderEditor<Data, Options = unknown> {
+  constructor(
+    protected readonly editor: FormatEditorBase,
+    readonly format: RenderFormat<Data, Options>,
+  ) {}
+
+  /** Renders templates to `to`, copied with the editor's `copy()`. Needs `render`. */
+  render(from: string | string[], to: string, data: Data, { renderOptions, ...copyOptions }: RenderOptions<Options> = {}): void {
+    const render = required(this.format.render, 'render', 'render');
+    this.editor.copy(from, to, {
+      ...copyOptions,
+      fileTransform: file => toTransformResult(file, render({ ...file, to }, data, renderOptions)),
+    });
+  }
+
+  /** Renders templates to `to` with `renderAsync`, or `render`, copied with the editor's `copyAsync()`. */
+  async renderAsync(
+    from: string | string[],
+    to: string,
+    data: Data,
+    { renderOptions, ...copyOptions }: RenderOptions<Options> = {},
+  ): Promise<void> {
+    const render = required(this.format.renderAsync ?? this.format.render, 'renderAsync', 'renderAsync` or `render');
+    await this.editor.copyAsync(from, to, {
+      ...copyOptions,
+      fileTransform: async file => toTransformResult(file, await render({ ...file, to }, data, renderOptions)),
+    });
+  }
+}
+
+/**
+ * A merge editor: merges values into files.
+ */
+export class MergeEditor<Value, Options = unknown> {
+  constructor(
+    protected readonly editor: FormatEditorBase,
+    readonly format: MergeFormat<Value, Options>,
+  ) {}
+
+  /**
+   * Merges a value into a file, with its current contents in the store (pending writes included), and creates it from
+   * the value when it doesn't exist. With the format's `merge`, or `deepMerge()` of the value parsed with `parse` and
+   * written with `stringify`.
+   */
+  merge(filepath: string, value: MergeValue<Value>, options?: Options): void {
+    const current = this.editor.read(filepath, { raw: true, defaults: null }) ?? undefined;
+    if (this.format.merge) {
+      this.editor.write(filepath, this.format.merge({ path: filepath, contents: current }, value, options));
+      return;
+    }
+
+    const { parse, stringify } = this.format;
+    if (!parse || !stringify) {
+      throw new Error('merge() needs a format with `merge`, or `parse` and `stringify`');
+    }
+
+    const merged = current === undefined ? (value as Value) : deepMerge(parse({ path: filepath, contents: current }), value);
+    this.editor.write(filepath, stringify(merged, options));
+  }
+}
+
+export type JsonOptions = {
+  /** The indentation of `JSON.stringify()`, 2 by default. */
+  space?: string | number;
+};
+
+/**
+ * The JSON format: `JSON.parse()`, and `JSON.stringify()` with a final new line.
+ */
+export const jsonFormat = <Value>(): MergeFormat<Value, JsonOptions> => ({
+  parse: ({ contents }) => JSON.parse(contents.toString()) as Value,
+  stringify: (value, { space = 2 } = {}) => `${JSON.stringify(value, null, space)}\n`,
+});
+
+/**
+ * Create a JSON merge editor.
+ */
+export const createJsonEditor = <Value = Record<string, unknown>>(editor: FormatEditorBase): MergeEditor<Value, JsonOptions> =>
+  new MergeEditor(editor, jsonFormat<Value>());
+
+/** The file name pattern of the built-in JSON merge editor, used when no other matches. */
+export const JSON_PATTERN = '*.json';
+
+type AnyRenderEditor = RenderEditor<any, any>;
+type AnyMergeEditor = MergeEditor<any, any>;
+
+export type FormatEditorOptions = {
+  /** The render editors by the file name pattern of the template (the source). */
+  renderEditors?: Record<string, AnyRenderEditor>;
+  /** The merge editors by the file name pattern of the file (the destination), `*.json` built in. */
+  mergeEditors?: Record<string, AnyMergeEditor>;
+};
+
+type Matcher<Editor> = Array<{ isMatch: (name: string) => boolean; specificity: number; editor: Editor }>;
+
+const escapeRegExp = (text: string) => text.replaceAll(/[$()+.?[\\\]^{|}]/g, String.raw`\$&`);
+
+/**
+ * A file name pattern matches the name of a file, without its folder: `*` matches any characters, as `*.json` or
+ * `tsconfig.*.json`, and anything else itself. Its specificity is the count of the characters it matches itself.
+ */
+const createMatcher = <Editor>(editors: Record<string, Editor>): Matcher<Editor> =>
+  Object.entries(editors).map(([pattern, editor]) => {
+    const regexp = new RegExp(
+      `^${pattern
+        .split('*')
+        .map(part => escapeRegExp(part))
+        .join('.*')}$`,
+    );
+    return { isMatch: name => regexp.test(name), specificity: pattern.replaceAll('*', '').length, editor };
+  });
+
+/** The editor of the most specific pattern matching the file name, the first registered among the most specific. */
+const findEditor = <Editor>(matcher: Matcher<Editor>, filepath: string): Editor | undefined => {
+  const name = filepath.split(/[/\\]/).at(-1)!;
+  let found: Matcher<Editor>[number] | undefined;
+  for (const entry of matcher) {
+    if (entry.isMatch(name) && (!found || entry.specificity > found.specificity)) {
+      found = entry;
+    }
+  }
+
+  return found?.editor;
+};
+
+/**
+ * A format editor: the editors of every format, chosen by file name pattern. `read()` and `merge()` use the merge editor of the
+ * file, `render()` and `renderAsync()` the render editor of each template, and `edit()` none.
+ */
+export class FormatEditor {
+  private readonly renderEditors: Matcher<AnyRenderEditor>;
+  private readonly mergeEditors: Matcher<AnyMergeEditor>;
+  private readonly builtInMergeEditors: Matcher<AnyMergeEditor>;
+
+  constructor(
+    protected readonly editor: FormatEditorBase,
+    { renderEditors = {}, mergeEditors = {} }: FormatEditorOptions = {},
+  ) {
+    this.renderEditors = createMatcher(renderEditors);
+    this.mergeEditors = createMatcher(mergeEditors);
+    this.builtInMergeEditors = createMatcher({ [JSON_PATTERN]: createJsonEditor(editor) });
+  }
+
+  /** Registers a render editor for the templates matching a file name pattern. */
+  registerRenderEditor(pattern: string, renderEditor: AnyRenderEditor): this {
+    this.renderEditors.push(...createMatcher({ [pattern]: renderEditor }));
+    return this;
+  }
+
+  /** Registers a merge editor for the files matching a file name pattern. */
+  registerMergeEditor(pattern: string, mergeEditor: AnyMergeEditor): this {
+    this.mergeEditors.push(...createMatcher({ [pattern]: mergeEditor }));
+    return this;
+  }
+
+  /** The merge editor of a file. */
+  mergeEditorFor(filepath: string): AnyMergeEditor {
+    const mergeEditor = findEditor(this.mergeEditors, filepath) ?? findEditor(this.builtInMergeEditors, filepath);
+    if (!mergeEditor) {
+      throw new Error(`No merge editor for ${filepath}`);
+    }
+
+    return mergeEditor;
+  }
+
+  /** The render editor of a template, undefined when the template is copied as it is. */
+  renderEditorFor(filepath: string): AnyRenderEditor | undefined {
+    return findEditor(this.renderEditors, filepath);
+  }
+
+  /** The value of a file, parsed by its merge editor, or `defaults` when it doesn't exist. */
+  read<Value = unknown>(filepath: string, defaults?: Value): Value | undefined {
+    const parse = required(this.mergeEditorFor(filepath).format.parse, 'read', 'parse');
+    const contents = this.editor.read(filepath, { raw: true, defaults: null });
+    return contents === null ? defaults : (parse({ path: filepath, contents }) as Value);
+  }
+
+  /**
+   * Edits a file with callbacks, each getting the contents the previous one returned, starting from the current
+   * contents in the store (pending writes included), and writes the result once. Throws when the file doesn't exist,
+   * unless `create` or `ignoreNonExisting` is set.
+   *
+   * @example
+   * editor.edit('foo.txt', contents => `${contents}foo`);
+   * editor.edit('foo.txt', { create: true }, contents => `${contents}foo`, contents => `${contents}bar`);
+   */
+  edit(filepath: string, ...callbacks: [EditCallback, ...EditCallback[]]): void;
+  edit(filepath: string, options: EditOptions, ...callbacks: [EditCallback, ...EditCallback[]]): void;
+  edit(filepath: string, ...optionsAndCallbacks: Array<EditOptions | EditCallback>): void {
+    const [first, ...rest] = optionsAndCallbacks;
+    const { create, ignoreNonExisting } = typeof first === 'function' ? {} : (first as EditOptions);
+    const callbacks = (typeof first === 'function' ? optionsAndCallbacks : rest) as EditCallback[];
+    const current = this.editor.read(filepath, { raw: true, defaults: null });
+    if (current === null && !create) {
+      if (ignoreNonExisting) {
+        return;
+      }
+
+      throw new Error(`Unable to find ${filepath}`);
+    }
+
+    let contents = current?.toString() ?? '';
+    for (const callback of callbacks) {
+      contents = callback(contents, filepath);
+    }
+
+    this.editor.write(filepath, contents);
+  }
+
+  /** Merges a value into a file with its merge editor. */
+  merge(filepath: string, value: unknown, options?: unknown): void {
+    this.mergeEditorFor(filepath).merge(filepath, value, options);
+  }
+
+  /**
+   * Renders templates to `to`, each with the render editor of its source, copied with the editor's `copy()`. A template
+   * without a render editor is copied as it is.
+   */
+  render(from: string | string[], to: string, data: unknown, { renderOptions, ...copyOptions }: RenderOptions<unknown> = {}): void {
+    this.editor.copy(from, to, {
+      ...copyOptions,
+      fileTransform: file => {
+        const renderEditor = this.renderEditorFor(file.sourcePath);
+        if (!renderEditor) {
+          return { path: file.destinationPath, contents: file.contents };
+        }
+
+        const render = required(renderEditor.format.render, 'render', 'render');
+        return toTransformResult(file, render({ ...file, to }, data, renderOptions));
+      },
+    });
+  }
+
+  /** `render()` with the `renderAsync`, or `render`, of each render editor, copied with the editor's `copyAsync()`. */
+  async renderAsync(
+    from: string | string[],
+    to: string,
+    data: unknown,
+    { renderOptions, ...copyOptions }: RenderOptions<unknown> = {},
+  ): Promise<void> {
+    await this.editor.copyAsync(from, to, {
+      ...copyOptions,
+      fileTransform: async file => {
+        const renderEditor = this.renderEditorFor(file.sourcePath);
+        if (!renderEditor) {
+          return { path: file.destinationPath, contents: file.contents };
+        }
+
+        const render = required(renderEditor.format.renderAsync ?? renderEditor.format.render, 'renderAsync', 'renderAsync` or `render');
+        return toTransformResult(file, await render({ ...file, to }, data, renderOptions));
+      },
+    });
+  }
+}
+
+/**
+ * Create a format editor: the render editors by the file name pattern of the template, and the merge editors by the
+ * file name pattern of the file, with JSON built in.
+ */
+export const createFormatEditor = (editor: FormatEditorBase, options?: FormatEditorOptions): FormatEditor =>
+  new FormatEditor(editor, options);

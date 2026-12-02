@@ -14,8 +14,10 @@ on:
         options:
           - workspaces/adapter
           - workspaces/conflicter
+          - workspaces/ejs-editor
           - workspaces/eslint
           - workspaces/file-util
+          - workspaces/format-editor
           - workspaces/namespace
           - workspaces/transform
           - workspaces/types
