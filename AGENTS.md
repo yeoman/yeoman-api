@@ -44,6 +44,7 @@ version rather than whatever is globally installed.
 | `workspaces/adapter`    | `@yeoman/adapter`    | `tsc` | `vitest run --coverage`  |
 | `workspaces/conflicter` | `@yeoman/conflicter` | `tsc` | `vitest run --coverage`  |
 | `workspaces/namespace`  | `@yeoman/namespace`  | `tsc` | `vitest run --coverage`  |
+| `workspaces/storage`    | `@yeoman/storage`    | `tsc` | `vitest run --coverage`  |
 | `workspaces/transform`  | `@yeoman/transform`  | `tsc` | `vitest run --coverage`  |
 | `workspaces/types`      | `@yeoman/types`      | `tsc` | none — declarations only |
 | `workspaces/eslint`     | `@yeoman/eslint`     | none  | none — config only       |

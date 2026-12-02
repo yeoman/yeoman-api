@@ -1,0 +1,61 @@
+# @yeoman/storage
+
+[![NPM version][npm-image]][npm-url]
+[![NPM Test](https://github.com/yeoman/yeoman-api/actions/workflows/ci.yml/badge.svg)](https://github.com/yeoman/yeoman-api/actions/workflows/ci.yml)
+
+> Objects bound to the files of a mem-fs store
+
+A storage is the value of a file of a [mem-fs](https://github.com/SBoudrias/mem-fs) store as an object: reads come from the file, and changes at any depth are written to it through the editor. The format is yours: the package parses and writes nothing by itself.
+
+```js
+import { createStorage } from '@yeoman/storage';
+
+const json = {
+  parse: text => JSON.parse(text),
+  write: value => `${JSON.stringify(value, null, 2)}\n`,
+};
+
+const pkg = createStorage(editor, 'package.json', { format: json });
+pkg.value.scripts.build = 'tsc'; // written to package.json in the store
+
+const config = pkg.child('config');
+config.value.port = 8080; // creates `config` when missing
+
+pkg.batch(value => {
+  value.name = 'app';
+  value.version = '1.0.0';
+}); // written once
+```
+
+## API
+
+### `createStorage(editor, filepath, { format, persist })`
+
+- `editor`: a mem-fs-editor, or any object with `write(filepath, contents)` and `store.get(filepath).contents`.
+- `format.parse(text, { path })`: the value of the file.
+- `format.write(value, { path, text })`: the text of the file. `text` is the current text, undefined when the file doesn't exist, so a format can patch it (keeping comments, for example) instead of serializing the value from scratch.
+- `format.empty()`: the value of a file that doesn't exist, `{}` by default.
+- `persist`: `'mutation'` (default) writes after each change, or once at the end of `batch()`; `'manual'` writes on `flush()`.
+
+The storage has:
+
+- `value`: the proxy of the value.
+- `child(path)`: a storage on a key, or on a path given as an array of keys, sharing the file and its cache.
+- `snapshot()`: a detached copy of the value.
+- `batch(callback)`: runs `callback(value)` and writes the file once.
+- `flush()`: writes the changes not written yet.
+
+## Behavior
+
+- **One value per file.** Storages of the same store, file and format share the value and its cache, whichever editor created them, so the file is parsed once after each write.
+- **Someone else writing the file.** The storage compares the contents of the file in the store with the ones it read or wrote, by identity: mem-fs-editor gives a file new contents on every write that changes it, and so does a pipeline transform assigning `file.contents`. Other contents are parsed again, and the changes not written yet (in a batch or with `'manual'`) are dropped. No listener is used: the store's `'change'` event is not emitted when a transform changes the contents of a file.
+- **Path-based proxies.** A proxy resolves its object from the current value on every access, so a proxy taken before someone else wrote the file follows the file afterwards. If the object at its path changed between an array and an object, the former proxy throws, and the storage gives a new one.
+- **Assigning a proxy** stores the object it stands for. Other values are stored by reference.
+- **Arrays.** `push`, `splice` and the other array methods work; with `'mutation'`, each element they change is a write, so use `batch()` for several.
+
+## License
+
+MIT © [The Yeoman Team](http://yeoman.io)
+
+[npm-image]: https://badge.fury.io/js/@yeoman%2Fstorage.svg
+[npm-url]: https://npmjs.org/package/@yeoman/storage
