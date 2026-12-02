@@ -1,0 +1,407 @@
+import path from 'node:path';
+import { create as createMemFs } from 'mem-fs';
+import { type MemFsEditor, create as createEditor } from 'mem-fs-editor';
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  type FormatFile,
+  MergeEditor,
+  type MergeFormat,
+  RenderEditor,
+  type RenderFormat,
+  createFormatEditor,
+  createJsonEditor,
+  deepMerge,
+} from '../src/index.js';
+
+type Data = Record<string, string>;
+
+/** Replaces `{{key}}` with the data, in the contents and the path, and drops a `.tpl` extension. */
+const replace = (text: string, data: Data) => text.replaceAll(/{{(\w+)}}/g, (_match, key: string) => data[key] ?? '');
+const mustache: RenderFormat<Data, { upper?: boolean }> = {
+  render: ({ destinationPath, contents }, data, options) => {
+    const text = replace(contents?.toString() ?? '', data);
+    return {
+      path: replace(destinationPath, data).replace(/\.tpl$/, ''),
+      contents: options?.upper ? text.toUpperCase() : text,
+    };
+  },
+};
+
+describe('format editors', () => {
+  let editor: MemFsEditor;
+  let folder: string;
+  const file = (name: string) => path.join(folder, name);
+
+  beforeEach(() => {
+    editor = createEditor(createMemFs());
+    folder = path.resolve('format-editor-test');
+  });
+
+  describe('RenderEditor', () => {
+    describe('render', () => {
+      it('renders templates and their paths', () => {
+        editor.write(file('templates/{{name}}.txt.tpl'), 'hello {{name}}');
+        new RenderEditor(editor, mustache).render(file('templates/*'), file('out'), { name: 'world' });
+        expect(editor.read(file('out/world.txt'))).toBe('hello world');
+      });
+
+      it('gives the renderer the file, the data and its options', () => {
+        const files: FormatFile[] = [];
+        editor.write(file('a.txt'), 'a {{x}}');
+        const templates = new RenderEditor(editor, {
+          render: (current, data: Data, options?: { upper?: boolean }) => {
+            files.push(current);
+            return mustache.render!(current, data, options);
+          },
+        });
+        templates.render(file('a.txt'), file('b.txt'), { x: 'y' }, { renderOptions: { upper: true } });
+        expect(editor.read(file('b.txt'))).toBe('A Y');
+        expect(files).toEqual([
+          { sourcePath: file('a.txt'), destinationPath: file('b.txt'), to: file('b.txt'), contents: Buffer.from('a {{x}}') },
+        ]);
+      });
+
+      it('passes the copy options to the editor', () => {
+        editor.write(file('templates/a.txt'), 'a');
+        new RenderEditor(editor, mustache).render('a.txt', file('out/a.txt'), {}, { fromBasePath: file('templates') });
+        expect(editor.read(file('out/a.txt'))).toBe('a');
+      });
+
+      it('keeps the destination path when the renderer gives none', () => {
+        editor.write(file('a.txt'), 'a {{x}}');
+        new RenderEditor(editor, { render: ({ contents }, data: Data) => ({ contents: replace(contents.toString(), data) }) }).render(
+          file('a.txt'),
+          file('b.txt'),
+          { x: 'b' },
+        );
+        expect(editor.read(file('b.txt'))).toBe('a b');
+      });
+
+      it('throws without render', () => {
+        expect(() => new RenderEditor(editor, {}).render('a', 'b', {})).toThrow('render() needs a format with `render`');
+      });
+    });
+
+    describe('renderAsync', () => {
+      it('renders with renderAsync', async () => {
+        editor.write(file('a.txt.tpl'), 'a {{x}}');
+        const templates = new RenderEditor(editor, {
+          renderAsync: async (current, data: Data) => mustache.render!(current, data),
+        });
+        await templates.renderAsync(file('a.txt.tpl'), file('out/a.txt.tpl'), { x: 'async' });
+        expect(editor.read(file('out/a.txt'))).toBe('a async');
+      });
+
+      it('renders with render without renderAsync', async () => {
+        editor.write(file('a.txt'), 'a {{x}}');
+        await new RenderEditor(editor, mustache).renderAsync(
+          file('a.txt'),
+          file('b.txt'),
+          { x: 'sync' },
+          { renderOptions: { upper: true } },
+        );
+        expect(editor.read(file('b.txt'))).toBe('A SYNC');
+      });
+
+      it('keeps the destination path when the renderer gives none', async () => {
+        editor.write(file('a.txt'), 'a');
+        await new RenderEditor(editor, { renderAsync: async ({ contents }) => ({ contents }) }).renderAsync(
+          file('a.txt'),
+          file('b.txt'),
+          {},
+        );
+        expect(editor.read(file('b.txt'))).toBe('a');
+      });
+
+      it('throws without renderAsync or render', async () => {
+        await expect(new RenderEditor(editor, {}).renderAsync('a', 'b', {})).rejects.toThrow(
+          'renderAsync() needs a format with `renderAsync` or `render`',
+        );
+      });
+    });
+  });
+
+  describe('MergeEditor', () => {
+    it('merges with the format', () => {
+      editor.write(file('a.txt'), 'a');
+      const lines = new MergeEditor<string[], { prefix?: string }>(editor, {
+        merge: ({ contents }, value, options) =>
+          [contents?.toString(), ...value.map(line => `${options?.prefix ?? ''}${line}`)].filter(Boolean).join('\n'),
+      });
+      lines.merge(file('a.txt'), ['b'], { prefix: '-' });
+      lines.merge(file('missing.txt'), ['c']);
+      expect(editor.read(file('a.txt'))).toBe('a\n-b');
+      expect(editor.read(file('missing.txt'))).toBe('c');
+    });
+
+    it('merges deeply with parse and stringify without merge', () => {
+      const keys = new MergeEditor<Record<string, string>>(editor, {
+        parse: ({ contents }) =>
+          Object.fromEntries(
+            contents
+              .toString()
+              .split('\n')
+              .map(line => line.split('=')),
+          ) as Record<string, string>,
+        stringify: value =>
+          Object.entries(value)
+            .map(entry => entry.join('='))
+            .join('\n'),
+      });
+      keys.merge(file('a.properties'), { a: '1' });
+      keys.merge(file('a.properties'), { b: '2' });
+      expect(editor.read(file('a.properties'))).toBe('a=1\nb=2');
+    });
+
+    it('throws without merge, or parse and stringify', () => {
+      expect(() => new MergeEditor(editor, { parse: () => ({}) }).merge('a', {})).toThrow(
+        'merge() needs a format with `merge`, or `parse` and `stringify`',
+      );
+    });
+  });
+
+  describe('createJsonEditor', () => {
+    type Config = { name: string; server: { port: number; host: string }; tags: string[] };
+
+    it('merges into a JSON file, pending writes included', () => {
+      editor.writeJSON(file('a.json'), { name: 'a', server: { port: 80, host: 'localhost' }, tags: ['a', 'b'] });
+      const json = createJsonEditor<Config>(editor);
+      json.merge(file('a.json'), { server: { port: 8080 } });
+      json.merge(file('a.json'), { tags: ['c'] }, { space: '\t' });
+      expect(editor.read(file('a.json'))).toBe(
+        '{\n\t"name": "a",\n\t"server": {\n\t\t"port": 8080,\n\t\t"host": "localhost"\n\t},\n\t"tags": [\n\t\t"c"\n\t]\n}\n',
+      );
+    });
+
+    it('creates a missing file', () => {
+      createJsonEditor(editor).merge(file('a.json'), { a: 1 });
+      expect(editor.read(file('a.json'))).toBe('{\n  "a": 1\n}\n');
+    });
+  });
+
+  describe('FormatEditor', () => {
+    const properties: MergeFormat<Record<string, string>, unknown> = {
+      parse: ({ contents }) =>
+        Object.fromEntries(
+          contents
+            .toString()
+            .split('\n')
+            .map(line => line.split('=')),
+        ) as Record<string, string>,
+      stringify: value =>
+        Object.entries(value)
+          .map(entry => entry.join('='))
+          .join('\n'),
+    };
+    const formatEditor = () =>
+      createFormatEditor(editor, {
+        renderEditors: {
+          '*.tpl': new RenderEditor(editor, mustache),
+          'upper.*': new RenderEditor(editor, { render: ({ contents }) => ({ contents: contents.toString().toUpperCase() }) }),
+        },
+        mergeEditors: {
+          '*.properties': new MergeEditor(editor, properties),
+          'raw.*.json': new MergeEditor(editor, { merge: (_file, value) => String(value) }),
+        },
+      });
+
+    describe('register', () => {
+      it('registers editors after the declared ones, and merge editors before JSON', () => {
+        const upper = new RenderEditor(editor, { render: ({ contents }) => ({ contents: contents.toString().toUpperCase() }) });
+        const raw = new MergeEditor(editor, { merge: (_file, value) => String(value) });
+        const files = formatEditor()
+          .registerRenderEditor('*.txt', upper)
+          .registerRenderEditor('*.tpl', upper)
+          .registerMergeEditor('*.json', raw);
+        expect(files.renderEditorFor(file('a.txt'))).toBe(upper);
+        expect(files.renderEditorFor(file('a.tpl'))).not.toBe(upper);
+        expect(files.mergeEditorFor(file('a.json'))).toBe(raw);
+        expect(files.mergeEditorFor(file('a.properties'))).not.toBe(raw);
+      });
+    });
+
+    describe('file name patterns', () => {
+      it('uses the most specific matching pattern, whatever the order', () => {
+        const json = new MergeEditor(editor, { merge: () => 'json' });
+        const tsconfig = new MergeEditor(editor, { merge: () => 'tsconfig' });
+        const files = createFormatEditor(editor, { mergeEditors: { '*.json': json, 'tsconfig.*.json': tsconfig } });
+        expect(files.mergeEditorFor(file('tsconfig.app.json'))).toBe(tsconfig);
+        expect(files.mergeEditorFor(file('tsconfig.json'))).toBe(json);
+        expect(files.mergeEditorFor(file('tsconfig/a.json'))).toBe(json);
+      });
+
+      it('matches the characters of the pattern as they are', () => {
+        const files = createFormatEditor(editor, { mergeEditors: { 'a+b.(x)': createJsonEditor(editor) } });
+        expect(files.mergeEditorFor(file('a+b.(x)'))).toBeDefined();
+        expect(() => files.mergeEditorFor(file('aab.x'))).toThrow('No merge editor for');
+      });
+    });
+
+    describe('read', () => {
+      it('parses the file with its merge editor', () => {
+        editor.write(file('a.properties'), 'a=1');
+        editor.write(file('a.json'), '{"a":1}');
+        expect(formatEditor().read(file('a.properties'))).toEqual({ a: '1' });
+        expect(formatEditor().read(file('a.json'))).toEqual({ a: 1 });
+      });
+
+      it('returns the defaults for a missing file', () => {
+        expect(formatEditor().read(file('missing.json'), { d: 1 })).toEqual({ d: 1 });
+        expect(formatEditor().read(file('missing.json'))).toBeUndefined();
+      });
+
+      it('throws for a file without merge editor, or without parse', () => {
+        expect(() => formatEditor().read(file('a.txt'))).toThrow(`No merge editor for ${file('a.txt')}`);
+        expect(() => formatEditor().read(file('raw.a.json'))).toThrow('read() needs a format with `parse`');
+      });
+    });
+
+    describe('merge', () => {
+      it('merges with the merge editor of the file, in the order of declaration, JSON last', () => {
+        formatEditor().merge(file('a.properties'), { a: '1' });
+        formatEditor().merge(file('a.properties'), { b: '2' });
+        formatEditor().merge(file('a.json'), { a: { b: 1 } });
+        formatEditor().merge(file('a.json'), { a: { c: 2 } });
+        formatEditor().merge(file('raw.a.json'), 'raw');
+        expect(editor.read(file('a.properties'))).toBe('a=1\nb=2');
+        expect(editor.readJSON(file('a.json'))).toEqual({ a: { b: 1, c: 2 } });
+        expect(editor.read(file('raw.a.json'))).toBe('raw');
+      });
+
+      it('throws for a file without merge editor', () => {
+        expect(() => formatEditor().merge(file('a.txt'), {})).toThrow(`No merge editor for ${file('a.txt')}`);
+      });
+
+      it('matches Windows paths', () => {
+        expect(formatEditor().mergeEditorFor(String.raw`C:\project\raw.a.json`).format.merge).toBeDefined();
+      });
+    });
+
+    describe('render', () => {
+      it('renders each template with the render editor of its source, and copies the others', () => {
+        editor.write(file('templates/{{name}}.txt.tpl'), 'hello {{name}}');
+        editor.write(file('templates/upper.txt'), 'b {{name}}');
+        editor.write(file('templates/c.txt'), 'c {{name}}');
+        formatEditor().render(file('templates/**'), file('out'), { name: 'world' }, { renderOptions: { upper: true } });
+        expect(editor.read(file('out/world.txt'))).toBe('HELLO WORLD');
+        expect(editor.read(file('out/upper.txt'))).toBe('B {{NAME}}');
+        expect(editor.read(file('out/c.txt'))).toBe('c {{name}}');
+      });
+
+      it('throws for a render editor without render', () => {
+        editor.write(file('a.async'), 'a');
+        const asyncOnly = createFormatEditor(editor, {
+          renderEditors: { '*.async': new RenderEditor(editor, { renderAsync: async ({ contents }) => ({ contents }) }) },
+        });
+        expect(() => asyncOnly.render(file('a.async'), file('b.async'), {})).toThrow('render() needs a format with `render`');
+      });
+    });
+
+    describe('renderAsync', () => {
+      it('renders each template with the render editor of its source, and copies the others', async () => {
+        editor.write(file('templates/a.txt.tpl'), 'a {{name}}');
+        editor.write(file('templates/b.async'), 'b');
+        editor.write(file('templates/c.txt'), 'c {{name}}');
+        const editors = createFormatEditor(editor, {
+          renderEditors: {
+            '*.tpl': new RenderEditor(editor, mustache),
+            '*.async': new RenderEditor(editor, { renderAsync: async ({ contents }) => ({ contents: `${contents.toString()} async` }) }),
+          },
+        });
+        await editors.renderAsync(file('templates/*'), file('out'), { name: 'world' });
+        expect(editor.read(file('out/a.txt'))).toBe('a world');
+        expect(editor.read(file('out/b.async'))).toBe('b async');
+        expect(editor.read(file('out/c.txt'))).toBe('c {{name}}');
+      });
+
+      it('throws for a render editor without renderAsync or render', async () => {
+        editor.write(file('a.none'), 'a');
+        await expect(
+          createFormatEditor(editor, { renderEditors: { '*.none': new RenderEditor(editor, {}) } }).renderAsync(
+            file('a.none'),
+            file('b.none'),
+            {},
+          ),
+        ).rejects.toThrow('renderAsync() needs a format with `renderAsync` or `render`');
+      });
+    });
+
+    describe('edit', () => {
+      const append = (text: string) => (contents: string) => `${contents}${text}`;
+
+      it('edits the current contents of the file with the callbacks, pending writes included', () => {
+        editor.write(file('a.txt'), 'a');
+        const files: string[] = [];
+        const formatEditor = createFormatEditor(editor);
+        formatEditor.edit(file('a.txt'), append('b'), (contents, filepath) => {
+          files.push(filepath);
+          return `${contents}c`;
+        });
+        formatEditor.edit(file('a.txt'), {}, append('d'), append('e'));
+        expect(editor.read(file('a.txt'))).toBe('abcde');
+        expect(files).toEqual([file('a.txt')]);
+      });
+
+      it('throws for a missing file', () => {
+        expect(() => createFormatEditor(editor).edit(file('missing.txt'), append('a'))).toThrow(`Unable to find ${file('missing.txt')}`);
+      });
+
+      it('edits an empty file for a missing file with create', () => {
+        createFormatEditor(editor).edit(file('missing.txt'), { create: true }, append('a'));
+        expect(editor.read(file('missing.txt'))).toBe('a');
+      });
+
+      it('does nothing for a missing file with ignoreNonExisting', () => {
+        createFormatEditor(editor).edit(file('missing.txt'), { ignoreNonExisting: true }, append('a'));
+        expect(editor.exists(file('missing.txt'))).toBe(false);
+      });
+    });
+  });
+
+  describe('deepMerge', () => {
+    it('merges plain objects at every level, and replaces any other value', () => {
+      const date = new Date(0);
+      expect(
+        deepMerge<Record<string, unknown>>(
+          { a: { b: 1, c: [1, 2] }, d: 1, e: { f: 1 }, g: 1 },
+          { a: { c: [3] }, d: undefined, e: date, g: { h: 1 } },
+        ),
+      ).toEqual({ a: { b: 1, c: [3] }, d: 1, e: date, g: { h: 1 } });
+    });
+
+    it('merges objects without prototype', () => {
+      const source = Object.assign(Object.create(null) as Record<string, unknown>, { a: 2 });
+      expect(deepMerge<Record<string, unknown>>({ a: 1, b: 1 }, source)).toEqual({ a: 2, b: 1 });
+    });
+
+    it('ignores a __proto__ key of the source', () => {
+      const merged = deepMerge<Record<string, unknown>>(
+        { a: 1 },
+        JSON.parse('{"__proto__": {"polluted": 1}, "b": 2}') as Record<string, unknown>,
+      );
+      expect(Object.getPrototypeOf(merged)).toBe(Object.prototype);
+      expect(merged).toEqual({ a: 1, b: 2 });
+      expect(merged.polluted).toBeUndefined();
+    });
+
+    it('keeps a __proto__ key of the target', () => {
+      const target = JSON.parse('{"__proto__": {"a": 1}}') as Record<string, unknown>;
+      const merged = deepMerge(target, { b: 2 });
+      expect(Object.getPrototypeOf(merged)).toBe(Object.prototype);
+      expect(JSON.stringify(merged)).toBe('{"__proto__":{"a":1},"b":2}');
+    });
+
+    it('merges keys of the object prototype as any other key', () => {
+      const merged = deepMerge<Record<string, unknown>>({}, { toString: undefined, constructor: { a: 1 }, valueOf: 1 });
+      expect(JSON.stringify(merged)).toBe('{"constructor":{"a":1},"valueOf":1}');
+      expect(Object.hasOwn(merged, 'toString')).toBe(true);
+      expect(merged.toString).toBeUndefined();
+    });
+
+    it('does not change the target', () => {
+      const target = { a: { b: 1 } };
+      deepMerge(target, { a: { b: 2 } });
+      expect(target).toEqual({ a: { b: 1 } });
+    });
+  });
+});
