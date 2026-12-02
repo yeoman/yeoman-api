@@ -12,6 +12,7 @@
     "workspaces/file-util",
     "workspaces/format-editor",
     "workspaces/ejs-editor",
+    "workspaces/storage",
     "workspaces/conflicter"
   ],
   "scripts": {

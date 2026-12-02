@@ -1,0 +1,344 @@
+import path from 'node:path';
+
+/**
+ * How a storage reads and writes its file.
+ */
+export type StorageFormat<T extends object> = {
+  /** Converts the text of the file to its value. */
+  parse(text: string, context: { path: string }): T;
+  /**
+   * Converts the value to the text of the file. `text` is the current text of the file, undefined when it doesn't
+   * exist, so a format can patch it instead of serializing the value from scratch.
+   */
+  write(value: T, context: { path: string; text?: string }): string;
+  /** The value of a file that doesn't exist, `{}` by default. */
+  empty?(): T;
+};
+
+/**
+ * The part of a mem-fs-editor the storage uses. Any copy of mem-fs-editor fits.
+ */
+export type StorageEditor = {
+  write(filepath: string, contents: string): unknown;
+  store: { get(filepath: string): { contents: Buffer | null } };
+};
+
+export type StorageOptions<T extends object> = {
+  format: StorageFormat<T>;
+  /**
+   * When changes are written to the file:
+   * - `'mutation'` (default): after each change, or at the end of `batch()`;
+   * - `'manual'`: on `flush()`.
+   */
+  persist?: 'mutation' | 'manual';
+};
+
+export type StoragePath = readonly PropertyKey[];
+
+export interface Storage<T extends object> {
+  /** The absolute path of the file. */
+  readonly path: string;
+  /**
+   * The value of the file, as a proxy: reads come from the file, and changes at any depth are written to it.
+   * The proxy resolves its target on each access, so it keeps following the file when someone else writes it.
+   */
+  readonly value: T;
+  /** A storage on a path of the value, sharing the file and its cache. A missing path is created on its first change. */
+  child<C extends object = Record<string, any>>(childPath: PropertyKey | StoragePath): Storage<C>;
+  /** A detached copy of the current value. */
+  snapshot(): T;
+  /** Runs `callback` with the value, and writes the file once at the end. */
+  batch(callback: (value: T) => void): void;
+  /** Writes the changes not written yet. */
+  flush(): void;
+}
+
+const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null;
+
+/**
+ * The value of a file, shared by every storage of the same store, file and format.
+ */
+class Core<T extends object> {
+  private value?: T;
+  /**
+   * The contents of the file the value was read from or written with. mem-fs-editor gives a file new contents on every
+   * write that changes it, so other contents mean someone else wrote the file.
+   */
+  private contents?: Buffer | null;
+  private loaded = false;
+  private batchDepth = 0;
+  dirty = false;
+
+  constructor(
+    private readonly editor: StorageEditor,
+    readonly path: string,
+    private readonly format: StorageFormat<T>,
+  ) {}
+
+  private get fileContents(): Buffer | null {
+    return this.editor.store.get(this.path).contents;
+  }
+
+  /** The current value, read again when someone else wrote the file. Changes not written are then lost. */
+  root(): T {
+    const contents = this.fileContents;
+    if (!this.loaded || contents !== this.contents) {
+      const value = contents === null ? (this.format.empty?.() ?? ({} as T)) : this.format.parse(contents.toString(), { path: this.path });
+      if (!isObject(value)) {
+        throw new TypeError(`${this.path} is not an object`);
+      }
+
+      this.value = value;
+      this.contents = contents;
+      this.loaded = true;
+      this.dirty = false;
+    }
+
+    return this.value!;
+  }
+
+  changed(manual: boolean): void {
+    this.dirty = true;
+    if (!manual && this.batchDepth === 0) {
+      this.flush();
+    }
+  }
+
+  batch(callback: () => void, manual: boolean): void {
+    this.batchDepth++;
+    try {
+      callback();
+    } finally {
+      this.batchDepth--;
+    }
+
+    if (!manual && this.batchDepth === 0) {
+      this.flush();
+    }
+  }
+
+  flush(): void {
+    if (!this.dirty) {
+      return;
+    }
+
+    const contents = this.fileContents;
+    if (contents !== this.contents) {
+      // Someone else wrote the file: its contents win.
+      this.root();
+      return;
+    }
+
+    const text = this.format.write(this.value!, { path: this.path, text: contents?.toString() });
+    this.editor.write(this.path, text);
+    // The contents the store kept: new ones, or the former ones when they were equal.
+    this.contents = this.fileContents;
+    this.dirty = false;
+  }
+}
+
+const cores = new WeakMap<object, Map<string, Map<StorageFormat<any>, Core<any>>>>();
+
+const getCore = <T extends object>(editor: StorageEditor, filepath: string, format: StorageFormat<T>): Core<T> => {
+  let files = cores.get(editor.store);
+  if (!files) {
+    files = new Map();
+    cores.set(editor.store, files);
+  }
+
+  let formats = files.get(filepath);
+  if (!formats) {
+    formats = new Map();
+    files.set(filepath, formats);
+  }
+
+  let core = formats.get(format) as Core<T> | undefined;
+  if (!core) {
+    core = new Core(editor, filepath, format);
+    formats.set(format, core);
+  }
+
+  return core;
+};
+
+type ProxyNode = { proxy: object; isArray: boolean; children: Map<PropertyKey, ProxyNode> };
+
+/** The raw objects of the proxies, so assigning a proxy stores its object. */
+const rawObjects = new WeakMap<object, () => object | undefined>();
+
+const toRaw = (value: unknown): unknown => {
+  if (isObject(value)) {
+    const raw = rawObjects.get(value);
+    if (raw) {
+      return raw();
+    }
+  }
+
+  return value;
+};
+
+const describePath = (filepath: string, valuePath: StoragePath) =>
+  valuePath.length === 0 ? filepath : `${filepath}#${valuePath.map(String).join('.')}`;
+
+class StorageImpl<T extends object> implements Storage<T> {
+  private readonly rootNode: ProxyNode;
+
+  constructor(
+    private readonly core: Core<any>,
+    private readonly basePath: StoragePath,
+    private readonly manual: boolean,
+  ) {
+    this.rootNode = this.createNode(basePath);
+  }
+
+  get path(): string {
+    return this.core.path;
+  }
+
+  get value(): T {
+    return this.nodeFor(this.rootNode, this.basePath, this.resolve(this.basePath)).proxy as T;
+  }
+
+  child<C extends object = Record<string, any>>(childPath: PropertyKey | StoragePath): Storage<C> {
+    const relative = Array.isArray(childPath) ? childPath : [childPath];
+    return new StorageImpl<C>(this.core, [...this.basePath, ...relative], this.manual);
+  }
+
+  snapshot(): T {
+    const value = this.resolve(this.basePath);
+    return structuredClone(value ?? {}) as T;
+  }
+
+  batch(callback: (value: T) => void): void {
+    this.core.batch(() => callback(this.value), this.manual);
+  }
+
+  flush(): void {
+    this.core.flush();
+  }
+
+  /** The object at a path of the current value, undefined when the path doesn't lead to an object. */
+  private resolve(valuePath: StoragePath): object | undefined {
+    let current: unknown = this.core.root();
+    for (const key of valuePath) {
+      if (!isObject(current)) {
+        return undefined;
+      }
+
+      current = (current as Record<PropertyKey, unknown>)[key];
+    }
+
+    return isObject(current) ? current : undefined;
+  }
+
+  /** The object at a path of the current value, creating the missing objects of the path. */
+  private resolveForWrite(valuePath: StoragePath): object {
+    let current: Record<PropertyKey, unknown> = this.core.root() as Record<PropertyKey, unknown>;
+    for (const [index, key] of valuePath.entries()) {
+      let next = current[key];
+      if (next === undefined || next === null) {
+        next = {};
+        current[key] = next;
+      } else if (!isObject(next)) {
+        throw new TypeError(`${describePath(this.core.path, valuePath.slice(0, index + 1))} is not an object`);
+      }
+
+      current = next as Record<PropertyKey, unknown>;
+    }
+
+    return current;
+  }
+
+  /** The node of a path, replaced when the object at the path changed between an array and an object. */
+  private nodeFor(node: ProxyNode, valuePath: StoragePath, target: object | undefined): ProxyNode {
+    if (target !== undefined && Array.isArray(target) !== node.isArray) {
+      const replacement = this.createNode(valuePath, Array.isArray(target));
+      if (node === this.rootNode) {
+        Object.assign(this.rootNode, replacement);
+        return this.rootNode;
+      }
+
+      return replacement;
+    }
+
+    return node;
+  }
+
+  private createNode(valuePath: StoragePath, isArray = Array.isArray(this.resolve(valuePath))): ProxyNode {
+    const node: ProxyNode = { proxy: {}, isArray, children: new Map() };
+    const resolve = (): object => {
+      const target = this.resolve(valuePath);
+      if (target !== undefined && Array.isArray(target) !== isArray) {
+        throw new TypeError(
+          `${describePath(this.core.path, valuePath)} changed between an array and an object, read it again from the storage`,
+        );
+      }
+
+      return target ?? (isArray ? [] : {});
+    };
+
+    const changed = () => this.core.changed(this.manual);
+
+    node.proxy = new Proxy(isArray ? [] : {}, {
+      get: (_target, key) => {
+        const target = resolve();
+        const value: unknown = Reflect.get(target, key);
+        if (typeof key === 'symbol' || !isObject(value) || !Object.hasOwn(target, key)) {
+          return value;
+        }
+
+        const childPath = [...valuePath, key];
+        const cached = node.children.get(key);
+        const child = cached ? this.nodeFor(cached, childPath, value) : this.createNode(childPath, Array.isArray(value));
+        node.children.set(key, child);
+        return child.proxy;
+      },
+      has: (_target, key) => Reflect.has(resolve(), key),
+      ownKeys: () => Reflect.ownKeys(resolve()),
+      getOwnPropertyDescriptor: (_target, key) => {
+        const descriptor = Reflect.getOwnPropertyDescriptor(resolve(), key);
+        // Only an array's length is not configurable, as on the array the proxy is built on.
+        return descriptor && !(isArray && key === 'length') ? { ...descriptor, configurable: true } : descriptor;
+      },
+      set: (_target, key, value) => {
+        const result = Reflect.set(this.resolveForWrite(valuePath), key, toRaw(value));
+        changed();
+        return result;
+      },
+      defineProperty: (_target, key, descriptor) => {
+        const result = Reflect.defineProperty(this.resolveForWrite(valuePath), key, {
+          ...descriptor,
+          ...('value' in descriptor ? { value: toRaw(descriptor.value) } : {}),
+        });
+        changed();
+        return result;
+      },
+      deleteProperty: (_target, key) => {
+        const target = this.resolve(valuePath);
+        if (target === undefined || !Object.hasOwn(target, key)) {
+          return true;
+        }
+
+        const result = Reflect.deleteProperty(target, key);
+        changed();
+        return result;
+      },
+    });
+    rawObjects.set(node.proxy, () => this.resolve(valuePath));
+    return node;
+  }
+}
+
+/**
+ * Create a storage: the value of a file of a mem-fs store, as an object whose changes are written to the file.
+ *
+ * Storages of the same store, file and format share the value and its cache, whichever editor created them.
+ */
+export function createStorage<T extends object = Record<string, any>>(
+  editor: StorageEditor,
+  filepath: string,
+  { format, persist = 'mutation' }: StorageOptions<T>,
+): Storage<T> {
+  const core = getCore(editor, path.resolve(filepath), format);
+  return new StorageImpl<T>(core, [], persist === 'manual');
+}
