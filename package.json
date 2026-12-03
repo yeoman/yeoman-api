@@ -10,6 +10,8 @@
     "workspaces/types",
     "workspaces/transform",
     "workspaces/file-util",
+    "workspaces/format-editor",
+    "workspaces/ejs-editor",
     "workspaces/conflicter"
   ],
   "scripts": {

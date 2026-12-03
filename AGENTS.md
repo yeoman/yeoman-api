@@ -39,14 +39,16 @@ version rather than whatever is globally installed.
 
 ## Workspaces
 
-| Workspace               | Package              | Build | Tests                    |
-| ----------------------- | -------------------- | ----- | ------------------------ |
-| `workspaces/adapter`    | `@yeoman/adapter`    | `tsc` | `vitest run --coverage`  |
-| `workspaces/conflicter` | `@yeoman/conflicter` | `tsc` | `vitest run --coverage`  |
-| `workspaces/namespace`  | `@yeoman/namespace`  | `tsc` | `vitest run --coverage`  |
-| `workspaces/transform`  | `@yeoman/transform`  | `tsc` | `vitest run --coverage`  |
-| `workspaces/types`      | `@yeoman/types`      | `tsc` | none — declarations only |
-| `workspaces/eslint`     | `@yeoman/eslint`     | none  | none — config only       |
+| Workspace                  | Package                 | Build | Tests                    |
+| -------------------------- | ----------------------- | ----- | ------------------------ |
+| `workspaces/adapter`       | `@yeoman/adapter`       | `tsc` | `vitest run --coverage`  |
+| `workspaces/conflicter`    | `@yeoman/conflicter`    | `tsc` | `vitest run --coverage`  |
+| `workspaces/namespace`     | `@yeoman/namespace`     | `tsc` | `vitest run --coverage`  |
+| `workspaces/format-editor` | `@yeoman/format-editor` | `tsc` | `vitest run --coverage`  |
+| `workspaces/ejs-editor`    | `@yeoman/ejs-editor`    | `tsc` | `vitest run --coverage`  |
+| `workspaces/transform`     | `@yeoman/transform`     | `tsc` | `vitest run --coverage`  |
+| `workspaces/types`         | `@yeoman/types`         | `tsc` | none — declarations only |
+| `workspaces/eslint`        | `@yeoman/eslint`        | none  | none — config only       |
 
 Workspaces with tests also run `tsc -p tsconfig.test.json` as their own `pretest`, so a type error in a test
 file fails before the suite runs.
