@@ -47,9 +47,9 @@
     "test": "vitest run --coverage"
   },
   "dependencies": {
-    "@inquirer/prompts": "^8.4.2",
+    "@inquirer/prompts": "^9.0.0",
     "chalk": "^6.0.0",
-    "inquirer": "^14.0.0",
+    "inquirer": "^15.0.0",
     "log-symbols": "^7.0.1",
     "ora": "^10.0.0",
     "p-queue": "^10.0.0",
@@ -60,7 +60,7 @@
     "strip-ansi": "^7.2.0"
   },
   "engines": {
-    "node": "^22.18.0 || >=24.11.0"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "publishConfig": {
     "access": "public",
