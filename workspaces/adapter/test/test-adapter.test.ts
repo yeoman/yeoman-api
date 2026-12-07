@@ -2,10 +2,10 @@ import assert from 'node:assert';
 import { describe, expect, it } from 'vitest';
 import { TestAdapter } from '../src/testing/test-adapter.js';
 
-// inquirer 15 does not run on Node.js 20 (`Promise.withResolvers`): the tests which prompt are skipped there.
-const itPrompts = it.skipIf(Number(process.versions.node.split('.')[0]) < 22);
+// The adapter does not support Node.js 20, which the other workspaces are tested on.
+const unsupportedNode = Number(process.versions.node.split('.')[0]) < 22;
 
-describe('TestAdapter', () => {
+describe.skipIf(unsupportedNode)('TestAdapter', () => {
   describe('#prompt()', () => {
     it('allows pre-filled answers', async () => {
       const adapter = new TestAdapter();
@@ -27,7 +27,7 @@ describe('TestAdapter', () => {
           assert.equal(answers.respuesta, 'foo');
         });
     });
-    itPrompts('handles mockedAnswers', async () => {
+    it('handles mockedAnswers', async () => {
       const adapter = new TestAdapter({
         mockedAnswers: {
           respuesta: 'foo',
@@ -43,7 +43,7 @@ describe('TestAdapter', () => {
       ]);
       assert.equal(answers.respuesta, 'foo');
     });
-    itPrompts('handles default value', async () => {
+    it('handles default value', async () => {
       const adapter = new TestAdapter();
       const answers = await adapter.prompt([
         {
@@ -55,25 +55,25 @@ describe('TestAdapter', () => {
       ]);
       assert.equal(answers.respuesta, 'bar');
     });
-    itPrompts('optionally throws on missing answer', async () => {
+    it('optionally throws on missing answer', async () => {
       const adapter = new TestAdapter({ throwOnMissingAnswer: true });
       await expect(adapter.prompt([{ name: 'respuesta', message: 'foo', type: 'input' }])).rejects.toThrowError(
         'yeoman-test: question respuesta was asked but answer was not provided',
       );
     });
-    itPrompts('should default to true for confirm prompt', async () => {
+    it('should default to true for confirm prompt', async () => {
       const adapter = new TestAdapter();
       await expect(adapter.prompt([{ name: 'respuesta', message: 'foo', type: 'confirm' }])).resolves.toMatchObject({
         respuesta: true,
       });
     });
-    itPrompts('list prompt should accept null answer', async () => {
+    it('list prompt should accept null answer', async () => {
       const adapter = new TestAdapter({ mockedAnswers: { respuesta: null } });
       await expect(adapter.prompt([{ name: 'respuesta', message: 'foo', type: 'select' }])).resolves.toMatchObject({
         respuesta: null,
       });
     });
-    itPrompts('addAnswers adds answers to mockedAnswers', async () => {
+    it('addAnswers adds answers to mockedAnswers', async () => {
       const adapter = new TestAdapter();
 
       adapter.addAnswers({ respuesta: 'foo' });
@@ -81,7 +81,7 @@ describe('TestAdapter', () => {
       await expect(adapter.prompt([{ name: 'respuesta', message: 'foo', type: 'select' }])).resolves.toMatchObject({ respuesta: 'foo' });
       expect(adapter.mockedAnswers).toMatchObject(expect.objectContaining({ respuesta: 'foo' }));
     });
-    itPrompts('addAnswers supports getters', async () => {
+    it('addAnswers supports getters', async () => {
       const adapter = new TestAdapter();
 
       adapter.addAnswers({
@@ -97,7 +97,7 @@ describe('TestAdapter', () => {
         respuesta: undefined,
       });
     });
-    itPrompts('adds the question to history', async () => {
+    it('adds the question to history', async () => {
       const adapter = new TestAdapter();
       adapter.addAnswers({ respuesta: 'foo' });
 
