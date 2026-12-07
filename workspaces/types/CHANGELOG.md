@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.15.0](https://github.com/yeoman/yeoman-api/compare/@yeoman/types@1.14.0...@yeoman/types@1.15.0) (2026-12-07)
+
+
+### Features
+
+* **types:** accept @yeoman/adapter 6 as peer dependency ([#402](https://github.com/yeoman/yeoman-api/issues/402)) ([cdaa907](https://github.com/yeoman/yeoman-api/commit/cdaa907b053a36774bd5da6920eaf62d84e70b3f))
+
 ## [1.14.0](https://github.com/yeoman/yeoman-api/compare/@yeoman/types@1.13.1...@yeoman/types@1.14.0) (2026-11-20)
 
 
