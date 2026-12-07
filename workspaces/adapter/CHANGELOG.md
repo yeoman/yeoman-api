@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [6.0.0](https://github.com/yeoman/yeoman-api/compare/@yeoman/adapter@5.2.0...@yeoman/adapter@6.0.0) (2026-12-07)
+
+
+### ⚠ BREAKING CHANGES
+
+* **adapter:** update inquirer to v15 ([#401](https://github.com/yeoman/yeoman-api/issues/401))
+
+### Features
+
+* **adapter:** update inquirer to v15 ([#401](https://github.com/yeoman/yeoman-api/issues/401)) ([e5573f2](https://github.com/yeoman/yeoman-api/commit/e5573f2f5574a47604dc0203e3890428dd1b6224))
+
 ## [5.2.0](https://github.com/yeoman/yeoman-api/compare/@yeoman/adapter@5.1.1...@yeoman/adapter@5.2.0) (2026-11-18)
 
 ### Features
