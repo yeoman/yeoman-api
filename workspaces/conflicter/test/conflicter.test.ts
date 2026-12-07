@@ -19,6 +19,9 @@ defineTestAdapterConfig({
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
+// inquirer 15 does not run on Node.js 20 (`Promise.withResolvers`): the tests which prompt are skipped there.
+const itPrompts = it.skipIf(Number(process.versions.node.split('.')[0]) < 22);
+
 /**
  * Create conflicter action answers to be returned in order.
  */
@@ -61,7 +64,7 @@ describe('Conflicter', () => {
       assert.equal(file.conflicter, 'someStatus');
     });
 
-    it('identical status', async () => {
+    itPrompts('identical status', async () => {
       const conflicter = new Conflicter(
         new QueuedAdapter({
           adapter: new TestAdapter({ mockedAnswers: { action: 'force' } }),
@@ -80,28 +83,31 @@ describe('Conflicter', () => {
       assert.strictEqual(file.conflicter, 'force');
     });
 
-    it('handles custom actions', async () =>
-      new Promise<void>((resolve, reject) => {
-        const conflicter = new Conflicter(
-          new QueuedAdapter({
-            adapter: new TestAdapter({
-              mockedAnswers: {
-                action(data: { relativeFilePath: string }) {
-                  try {
-                    assert.ok(this === conflicter);
-                    assert.strictEqual(slash(data.relativeFilePath), 'test/conflicter.test.ts');
-                    resolve();
-                  } catch (error) {
-                    reject(error);
-                  }
+    itPrompts(
+      'handles custom actions',
+      async () =>
+        new Promise<void>((resolve, reject) => {
+          const conflicter = new Conflicter(
+            new QueuedAdapter({
+              adapter: new TestAdapter({
+                mockedAnswers: {
+                  action(data: { relativeFilePath: string }) {
+                    try {
+                      assert.ok(this === conflicter);
+                      assert.strictEqual(slash(data.relativeFilePath), 'test/conflicter.test.ts');
+                      resolve();
+                    } catch (error) {
+                      reject(error);
+                    }
+                  },
                 },
-              },
+              }),
             }),
-          }),
-        );
+          );
 
-        conflicter.checkForCollision(conflictingFile);
-      }));
+          conflicter.checkForCollision(conflictingFile);
+        }),
+    );
 
     it('identical status', async () => {
       const me = fs.readFileSync(__filename, 'utf8');
@@ -118,7 +124,7 @@ describe('Conflicter', () => {
       assert.equal(file.conflicter, 'create');
     });
 
-    it('user choose "yes"', async () => {
+    itPrompts('user choose "yes"', async () => {
       const conflicter = new Conflicter(
         new QueuedAdapter({
           adapter: new TestAdapter({ mockedAnswers: { action: 'write' } }),
@@ -129,7 +135,7 @@ describe('Conflicter', () => {
       assert.equal(file.conflicter, 'force');
     });
 
-    it('user choose "skip"', async () => {
+    itPrompts('user choose "skip"', async () => {
       const conflicter = new Conflicter(
         new QueuedAdapter({
           adapter: new TestAdapter({ mockedAnswers: { action: 'skip' } }),
@@ -140,7 +146,7 @@ describe('Conflicter', () => {
       assert.equal(file.conflicter, 'skip');
     });
 
-    it('user choose "force"', async () => {
+    itPrompts('user choose "force"', async () => {
       const conflicter = new Conflicter(
         new QueuedAdapter({
           adapter: new TestAdapter({ mockedAnswers: { action: 'force' } }),
@@ -288,7 +294,7 @@ describe('Conflicter', () => {
       assert.equal(file.conflicter, 'skip');
     });
 
-    it('does give a conflict without ignoreWhitespace', async () => {
+    itPrompts('does give a conflict without ignoreWhitespace', async () => {
       const conflicter = new Conflicter(
         new QueuedAdapter({
           adapter: new TestAdapter({ mockedAnswers: { action: 'skip' } }),
@@ -312,7 +318,7 @@ describe('Conflicter', () => {
       assert.equal(file.conflicter, 'skip');
     });
 
-    it('does not provide a diff option for directory', async () => {
+    itPrompts('does not provide a diff option for directory', async () => {
       const queuedAdapter = new QueuedAdapter({
         adapter: new TestAdapter({ mockedAnswers: { action: 'write' } }),
       });
@@ -324,7 +330,7 @@ describe('Conflicter', () => {
       assert.equal(choices.filter((choice: any) => choice.value === 'diff').length, 0);
     });
 
-    it('displays default diff for text files', async () => {
+    itPrompts('displays default diff for text files', async () => {
       const testAdapter = new TestAdapter({
         mockedAnswers: createActions(['diff', 'write']),
       });
@@ -337,7 +343,7 @@ describe('Conflicter', () => {
       expect(testAdapter.log.colored).toHaveBeenCalled();
     });
 
-    it('shows old content for deleted text files', async () => {
+    itPrompts('shows old content for deleted text files', async () => {
       const testAdapter = new TestAdapter({
         mockedAnswers: createActions(['diff', 'write']),
       });
@@ -349,7 +355,7 @@ describe('Conflicter', () => {
       expect(testAdapter.log.colored).toHaveBeenCalled();
     });
 
-    it('displays custom diff for binary files', async () => {
+    itPrompts('displays custom diff for binary files', async () => {
       const testAdapter = new TestAdapter({
         mockedAnswers: createActions(['diff', 'write']),
       });
@@ -362,7 +368,7 @@ describe('Conflicter', () => {
       expect(testAdapter.log.writeln).toHaveBeenCalledWith(expect.stringMatching(/Existing.*Replacement.*Diff/));
     });
 
-    it('displays custom diff for deleted binary files', async () => {
+    itPrompts('displays custom diff for deleted binary files', async () => {
       const testAdapter = new TestAdapter({
         mockedAnswers: createActions(['diff', 'write']),
       });
@@ -394,7 +400,7 @@ describe('Conflicter', () => {
       assert.ok(printDiffSpy.mock.calls.length === 1);
     });
 
-    it('should call customizeActions', async () => {
+    itPrompts('should call customizeActions', async () => {
       await conflicter.checkForCollision({
         path: path.join(__dirname, 'fixtures/conflicter/foo.js'),
         contents: fs.readFileSync(path.join(__dirname, 'fixtures/conflicter/foo-template.js')),
