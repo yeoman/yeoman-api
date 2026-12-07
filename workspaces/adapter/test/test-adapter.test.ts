@@ -2,7 +2,10 @@ import assert from 'node:assert';
 import { describe, expect, it } from 'vitest';
 import { TestAdapter } from '../src/testing/test-adapter.js';
 
-describe('TestAdapter', () => {
+// The adapter does not support Node.js 20, which the other workspaces are tested on.
+const unsupportedNode = Number(process.versions.node.split('.')[0]) < 22;
+
+describe.skipIf(unsupportedNode)('TestAdapter', () => {
   describe('#prompt()', () => {
     it('allows pre-filled answers', async () => {
       const adapter = new TestAdapter();

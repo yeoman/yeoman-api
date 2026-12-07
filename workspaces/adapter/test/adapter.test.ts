@@ -7,7 +7,10 @@ import { TerminalAdapter } from '../src/adapter.js';
 import { createLogger } from '../src/log.js';
 import { QueuedAdapter } from '../src/queued-adapter.js';
 
-describe('QueuedAdapter/TerminalAdapter', () => {
+// The adapter does not support Node.js 20, which the other workspaces are tested on.
+const unsupportedNode = Number(process.versions.node.split('.')[0]) < 22;
+
+describe.skipIf(unsupportedNode)('QueuedAdapter/TerminalAdapter', () => {
   let adapter: QueuedAdapter;
 
   beforeEach(() => {
