@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { Template, escapeXML } from 'ejs';
+import ejs from 'ejs';
 
 type TemplateData = Record<string, unknown>;
 type CompiledTemplate = (
@@ -45,7 +45,7 @@ export const isCompiledTemplate = (templatePath: string): boolean => existsSync(
  * template to, `function (locals, escapeFn, include)`.
  */
 export const compileTemplate = (text: string, options: CompileTemplateOptions = {}): string => {
-  const template = new Template(text, { ...options, compileDebug: false, client: false });
+  const template = new ejs.Template(text, { ...options, compileDebug: false, client: false });
   template.compile();
   const localsName = options.localsName ?? 'locals';
   return `module.exports = function (${localsName}, escapeFn, include) {\n${template.source}\n};\n`;
@@ -70,5 +70,5 @@ export const renderCompiledTemplate = (templatePath: string, data: TemplateData,
   };
 
   const compiled = require(compiledTemplatePath(templatePath)) as CompiledTemplate;
-  return compiled.call(options.context, data, escapeXML, include);
+  return compiled.call(options.context, data, ejs.escapeXML, include);
 };
