@@ -4,7 +4,15 @@ import path from 'node:path';
 import { create as createMemFs } from 'mem-fs';
 import { type MemFsEditor, create as createEditor } from 'mem-fs-editor';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { compileTemplate, compiledTemplatePath, createEjsEditor, isCompiledTemplate, renderCompiledTemplate } from '../src/index.js';
+import { createFormatEditor } from '@yeoman/format-editor';
+import {
+  compileTemplate,
+  compiledTemplatePath,
+  createEjsEditor,
+  createEjsFormat,
+  isCompiledTemplate,
+  renderCompiledTemplate,
+} from '../src/index.js';
 
 const compiledModule = (body: string) => `module.exports = function (locals, escapeFn, include) {\n${body}\n};\n`;
 
@@ -88,6 +96,21 @@ describe('createEjsEditor', () => {
       expect(() => createEjsEditor(editor).render(template('a.txt'), destination('a.txt'), {}, { renderOptions: { async: true } })).toThrow(
         'Async EJS rendering is not supported, use renderAsync()',
       );
+    });
+  });
+
+  describe('createEjsFormat', () => {
+    it('renders the templates of a format editor', async () => {
+      const files = createFormatEditor(editor.store, {
+        renderEditors: { '*.ejs': createEjsFormat({ renderOptions: { delimiter: '?' } }) },
+      });
+      files.write(template('a.txt.ejs'), 'Hello <?= name ?>');
+      files.write(template('b.txt'), 'Hello <?= name ?>');
+      files.render(template('*'), output, { name: 'world' });
+      await files.renderAsync(template('*'), destination('async'), { name: 'async' });
+      expect(files.read(destination('a.txt'))).toBe('Hello world');
+      expect(files.read(destination('b.txt'))).toBe('Hello <?= name ?>');
+      expect(files.read(destination('async/a.txt'))).toBe('Hello async');
     });
   });
 

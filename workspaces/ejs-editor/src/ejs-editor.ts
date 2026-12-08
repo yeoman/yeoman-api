@@ -50,12 +50,12 @@ type Prepared = (FormatResult & { path: string }) | { path: string; renderOption
 const outputPath = (renderedPath: string, to: string) => (to.endsWith('.ejs') ? renderedPath : renderedPath.replace(/\.ejs$/, ''));
 
 /**
- * Create an EJS render editor over an editor: `render()` and `renderAsync()` rendered with EJS.
+ * Create the EJS render format: templates rendered with EJS, to give to a format editor.
  */
-export function createEjsEditor<Data extends EjsData = EjsData>(
-  editor: FormatEditorBase,
-  { compiledTemplates = false, renderOptions: defaultOptions = {} }: EjsEditorOptions = {},
-): EjsEditor<Data> {
+export function createEjsFormat<Data extends EjsData = EjsData>({
+  compiledTemplates = false,
+  renderOptions: defaultOptions = {},
+}: EjsEditorOptions = {}): RenderFormat<Data, EjsRenderOptions> {
   const prepare = ({ sourcePath, destinationPath, to, contents }: FormatFile, data: Data, options?: EjsRenderOptions): Prepared => {
     const renderOptions: EjsRenderOptions = { filename: sourcePath, ...defaultOptions, ...options };
     const path = outputPath(renderPath(destinationPath, data, renderOptions), to);
@@ -70,7 +70,7 @@ export function createEjsEditor<Data extends EjsData = EjsData>(
     return { path, renderOptions, text: contents.toString() };
   };
 
-  const format: RenderFormat<Data, EjsRenderOptions> = {
+  return {
     render(file, data, options): FormatResult {
       const prepared = prepare(file, data, options);
       if (!('text' in prepared)) {
@@ -92,6 +92,10 @@ export function createEjsEditor<Data extends EjsData = EjsData>(
       return { path: prepared.path, contents: await render(prepared.text, data, prepared.renderOptions) };
     },
   };
-
-  return new RenderEditor(editor, format);
 }
+
+/**
+ * Create an EJS render editor over an editor: `render()` and `renderAsync()` rendered with EJS.
+ */
+export const createEjsEditor = <Data extends EjsData = EjsData>(editor: FormatEditorBase, options?: EjsEditorOptions): EjsEditor<Data> =>
+  new RenderEditor(editor, createEjsFormat<Data>(options));

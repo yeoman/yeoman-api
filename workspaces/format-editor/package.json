@@ -2,7 +2,7 @@
   "name": "@yeoman/format-editor",
   "version": "0.0.0",
   "private": false,
-  "description": "Typed render and merge editors (JSON included) over a mem-fs-editor for yeoman's generator/environment stack",
+  "description": "A mem-fs-editor with typed render and merge editors (JSON included) for yeoman's generator/environment stack",
   "keywords": [
     "yeoman",
     "api",
@@ -42,6 +42,10 @@
     "@types/node": "^22.19.17",
     "mem-fs": "^4.1.5",
     "mem-fs-editor": "^12.0.8"
+  },
+  "peerDependencies": {
+    "mem-fs": "^4.0.0",
+    "mem-fs-editor": "^12.0.0"
   },
   "engines": {
     "node": "20 || >=22"

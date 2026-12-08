@@ -15,6 +15,16 @@ ejsEditor.render('templates/**', 'app', { name: 'app' });
 await ejsEditor.renderAsync('templates/**', 'app', { name: 'app' });
 ```
 
+`createEjsFormat(options)` is the format alone, for a format editor, which renders it itself:
+
+```js
+import { createFormatEditor } from '@yeoman/format-editor';
+import { createEjsFormat } from '@yeoman/ejs-editor';
+
+const files = createFormatEditor(store, { renderEditors: { '*.ejs': createEjsFormat({ compiledTemplates: true }) } });
+files.render('templates/**', 'app', { name: 'app' }); // `.ejs` templates rendered with EJS, the other files copied
+```
+
 ## Rendering
 
 As mem-fs-editor's `copyTpl()` does:
@@ -24,7 +34,7 @@ As mem-fs-editor's `copyTpl()` does:
 - Binary files are copied as they are.
 - `render()` refuses the async mode; `renderAsync()` renders with it when `renderOptions.async` is set.
 
-Options: `createEjsEditor(editor, { renderOptions })` for every render, and `{ renderOptions }` in each call, over them.
+Options: `createEjsEditor(editor, { renderOptions })`, or `createEjsFormat({ renderOptions })`, for every render, and `{ renderOptions }` in each call, over them.
 
 ## Compiled templates
 
