@@ -106,8 +106,8 @@ describe('createEjsEditor', () => {
       });
       files.write(template('a.txt.ejs'), 'Hello <?= name ?>');
       files.write(template('b.txt'), 'Hello <?= name ?>');
-      files.render(template('*'), output, { name: 'world' });
-      await files.renderAsync(template('*'), destination('async'), { name: 'async' });
+      files.copyTpl(template('*'), output, { name: 'world' });
+      await files.copyTplAsync(template('*'), destination('async'), { name: 'async' });
       expect(files.read(destination('a.txt'))).toBe('Hello world');
       expect(files.read(destination('b.txt'))).toBe('Hello <?= name ?>');
       expect(files.read(destination('async/a.txt'))).toBe('Hello async');

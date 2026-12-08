@@ -141,6 +141,16 @@ export const deepMerge = <Value>(target: Value, source: MergeValue<Value>): Valu
   return merged as Value;
 };
 
+/** The file mem-fs-editor gives to the transform of a template. */
+type TemplateFile = { sourcePath: string; destinationPath: string; contents: Buffer; data?: unknown; options?: unknown };
+
+const toFormatFile = ({ sourcePath, destinationPath, contents }: TemplateFile, to: string): FormatFile => ({
+  sourcePath,
+  destinationPath,
+  to,
+  contents,
+});
+
 const toTransformResult = (file: { destinationPath: string }, result: FormatResult): FileTransformResult => ({
   path: result.path ?? file.destinationPath,
   contents: result.contents,
@@ -288,8 +298,8 @@ const findEditor = <Editor>(matcher: Matcher<Editor>, filepath: string): Editor 
 
 /**
  * A format editor: a mem-fs-editor with the editors of every format, chosen by file name pattern. `parse()` and
- * `merge()` use the merge editor of the file, `render()` and `renderAsync()` the render editor of each template, and
- * `edit()` none.
+ * `merge()` use the merge editor of the file, `copyTpl()` and `copyTplAsync()` the render editor of each template, or
+ * mem-fs-editor's rendering without one, and `edit()` none.
  */
 export class FormatEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> extends MemFsEditor<EditorFile> {
   private readonly renderEditors: Matcher<AnyRenderEditor>;
@@ -390,43 +400,56 @@ export class FormatEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorF
   }
 
   /**
-   * Renders templates to `to`, each with the render editor of its source, copied with `copy()`. A template without a
-   * render editor is copied as it is.
+   * mem-fs-editor's `copyTpl()`: a template with a render editor is rendered by it, with the data and the
+   * `transformOptions` given, and any other as mem-fs-editor renders it.
    */
-  render(from: string | string[], to: string, data: unknown, { renderOptions, ...copyOptions }: RenderOptions<unknown> = {}): void {
-    this.base.copy(from, to, {
-      ...copyOptions,
-      fileTransform: file => {
+  override copyTpl: MemFsEditor['copyTpl'] = (from, to, ...rest) => {
+    MemFsEditor.prototype.copyTpl.call(
+      this.withCopy('copy', (file, upstream) => {
         const renderEditor = this.renderEditorFor(file.sourcePath);
         if (!renderEditor) {
-          return { path: file.destinationPath, contents: file.contents };
+          return upstream(file);
         }
 
-        const render = required(renderEditor.format.render, 'render', 'render');
-        return toTransformResult(file, render({ ...file, to }, data, renderOptions));
-      },
-    });
-  }
+        const render = required(renderEditor.format.render, 'copyTpl', 'render');
+        return toTransformResult(file, render(toFormatFile(file, to), file.data, file.options));
+      }),
+      from,
+      to,
+      ...rest,
+    );
+  };
 
-  /** `render()` with the `renderAsync`, or `render`, of each render editor, copied with `copyAsync()`. */
-  async renderAsync(
-    from: string | string[],
-    to: string,
-    data: unknown,
-    { renderOptions, ...copyOptions }: RenderOptions<unknown> = {},
-  ): Promise<void> {
-    await this.base.copyAsync(from, to, {
-      ...copyOptions,
-      fileTransform: async file => {
+  /** `copyTpl()` with the `renderAsync`, or `render`, of each render editor, and mem-fs-editor's `copyTplAsync()`. */
+  override copyTplAsync: MemFsEditor['copyTplAsync'] = async (from, to, ...rest) => {
+    await MemFsEditor.prototype.copyTplAsync.call(
+      this.withCopy('copyAsync', async (file, upstream) => {
         const renderEditor = this.renderEditorFor(file.sourcePath);
         if (!renderEditor) {
-          return { path: file.destinationPath, contents: file.contents };
+          return upstream(file);
         }
 
-        const render = required(renderEditor.format.renderAsync ?? renderEditor.format.render, 'renderAsync', 'renderAsync` or `render');
-        return toTransformResult(file, await render({ ...file, to }, data, renderOptions));
-      },
-    });
+        const render = required(renderEditor.format.renderAsync ?? renderEditor.format.render, 'copyTplAsync', 'renderAsync` or `render');
+        return toTransformResult(file, await render(toFormatFile(file, to), file.data, file.options));
+      }),
+      from,
+      to,
+      ...rest,
+    );
+  };
+
+  /**
+   * This editor for mem-fs-editor's template methods: they copy with a transform which renders each file, here given
+   * to `transform` with the file, to render the file otherwise.
+   */
+  private withCopy<Result>(
+    method: 'copy' | 'copyAsync',
+    transform: (file: TemplateFile, upstream: (file: TemplateFile) => Result) => Result,
+  ): MemFsEditor {
+    type Copy = (from: string | string[], to: string, options: { fileTransform: (file: TemplateFile) => Result }) => unknown;
+    const copy: Copy = (from, to, options) =>
+      (this[method] as unknown as Copy)(from, to, { ...options, fileTransform: file => transform(file, options.fileTransform) });
+    return Object.create(this, { [method]: { value: copy } }) as MemFsEditor;
   }
 }
 

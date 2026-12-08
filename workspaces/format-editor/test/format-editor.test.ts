@@ -261,7 +261,7 @@ describe('format editors', () => {
           .registerMergeEditor('raw.*', raw);
         files.write(file('templates/{{name}}.txt.tpl'), 'hello {{name}}');
         files.write(file('templates/upper.txt'), 'b');
-        files.render(file('templates/*'), file('out'), { name: 'world' });
+        files.copyTpl(file('templates/*'), file('out'), { name: 'world' });
         files.merge(file('a.properties'), { a: '1' });
         files.merge(file('a.properties'), { b: '2' });
         files.merge(file('raw.txt'), 'raw');
@@ -314,15 +314,32 @@ describe('format editors', () => {
       });
     });
 
-    describe('render', () => {
-      it('renders each template with the render editor of its source, and copies the others', () => {
+    describe('copyTpl', () => {
+      it('renders each template with the render editor of its source, and the others as mem-fs-editor', () => {
         editor.write(file('templates/{{name}}.txt.tpl'), 'hello {{name}}');
         editor.write(file('templates/upper.txt'), 'b {{name}}');
-        editor.write(file('templates/c.txt'), 'c {{name}}');
-        formatEditor().render(file('templates/**'), file('out'), { name: 'world' }, { renderOptions: { upper: true } });
+        editor.write(file('templates/c.txt'), 'c {{name}} <?= name ?>');
+        editor.write(file('templates/d.md.ejs'), 'd');
+        // The options are typed as the EJS ones, and given to the render editors as they are.
+        const transformOptions = { upper: true, delimiter: '?' };
+        formatEditor().copyTpl(file('templates/**'), file('out'), { name: 'world' }, { transformOptions });
         expect(editor.read(file('out/world.txt'))).toBe('HELLO WORLD');
         expect(editor.read(file('out/upper.txt'))).toBe('B {{NAME}}');
-        expect(editor.read(file('out/c.txt'))).toBe('c {{name}}');
+        expect(editor.read(file('out/c.txt'))).toBe('c {{name}} world');
+        expect(editor.read(file('out/d.md'))).toBe('d');
+      });
+
+      it('renders as mem-fs-editor without render editors', () => {
+        editor.write(file('templates/<%= name %>.txt.ejs'), 'hello <%= name %>');
+        const files = createFormatEditor(editor.store);
+        files.copyTpl(file('templates/*'), file('out'), { name: 'world' });
+        editor.copyTpl(file('templates/*'), file('expected'), { name: 'world' });
+        files.copyTpl('<%= name %>.txt.ejs', file('base.txt.ejs'), { name: 'world' }, { fromBasePath: file('templates') });
+        expect(files.read(file('out/world.txt'))).toBe(editor.read(file('expected/world.txt')));
+        expect(files.read(file('base.txt.ejs'))).toBe('hello world');
+        expect(() => files.copyTpl(file('templates/*'), file('out'), {}, { transformOptions: { async: true } })).toThrow(
+          'Async EJS rendering is not supported',
+        );
       });
 
       it('throws for a render editor without render', () => {
@@ -330,36 +347,36 @@ describe('format editors', () => {
         const asyncOnly = createFormatEditor(editor.store, {
           renderEditors: { '*.async': new RenderEditor(editor, { renderAsync: async ({ contents }) => ({ contents }) }) },
         });
-        expect(() => asyncOnly.render(file('a.async'), file('b.async'), {})).toThrow('render() needs a format with `render`');
+        expect(() => asyncOnly.copyTpl(file('a.async'), file('b.async'), {})).toThrow('copyTpl() needs a format with `render`');
       });
     });
 
-    describe('renderAsync', () => {
-      it('renders each template with the render editor of its source, and copies the others', async () => {
+    describe('copyTplAsync', () => {
+      it('renders each template with the render editor of its source, and the others as mem-fs-editor', async () => {
         editor.write(file('templates/a.txt.tpl'), 'a {{name}}');
         editor.write(file('templates/b.async'), 'b');
-        editor.write(file('templates/c.txt'), 'c {{name}}');
+        editor.write(file('templates/c.txt'), 'c {{name}} <%= await name %>');
         const editors = createFormatEditor(editor.store, {
           renderEditors: {
             '*.tpl': new RenderEditor(editor, mustache),
             '*.async': new RenderEditor(editor, { renderAsync: async ({ contents }) => ({ contents: `${contents.toString()} async` }) }),
           },
         });
-        await editors.renderAsync(file('templates/*'), file('out'), { name: 'world' });
+        await editors.copyTplAsync(file('templates/*'), file('out'), { name: 'world' }, { transformOptions: { async: true } });
         expect(editor.read(file('out/a.txt'))).toBe('a world');
         expect(editor.read(file('out/b.async'))).toBe('b async');
-        expect(editor.read(file('out/c.txt'))).toBe('c {{name}}');
+        expect(editor.read(file('out/c.txt'))).toBe('c {{name}} world');
       });
 
       it('throws for a render editor without renderAsync or render', async () => {
         editor.write(file('a.none'), 'a');
         await expect(
-          createFormatEditor(editor.store, { renderEditors: { '*.none': new RenderEditor(editor, {}) } }).renderAsync(
+          createFormatEditor(editor.store, { renderEditors: { '*.none': new RenderEditor(editor, {}) } }).copyTplAsync(
             file('a.none'),
             file('b.none'),
             {},
           ),
-        ).rejects.toThrow('renderAsync() needs a format with `renderAsync` or `render`');
+        ).rejects.toThrow('copyTplAsync() needs a format with `renderAsync` or `render`');
       });
     });
 

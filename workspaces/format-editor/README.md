@@ -9,7 +9,7 @@ Editors of formats over a mem-fs-editor, typed by the data they render and the v
 
 - `RenderEditor`: `render()` and `renderAsync()`, which render templates to their destinations.
 - `MergeEditor`: `merge()`, which merges a value into a file.
-- `FormatEditor`: a `MemFsEditor` with the render editors and the merge editors of a project, chosen by file name, with `parse()`, `edit()` and JSON built in. It extends mem-fs-editor's class, so it is used wherever the editor is.
+- `FormatEditor`: a `MemFsEditor` with the render editors and the merge editors of a project, chosen by file name, with `parse()`, `merge()`, `edit()` and JSON built in. It extends mem-fs-editor's class and keeps its API and behavior, so it is used wherever the editor is: templates are rendered with `copyTpl()` and `copyTplAsync()`, by the render editor of each one, or by mem-fs-editor without one.
 
 ```ts
 import { createFormatEditor } from '@yeoman/format-editor';
@@ -22,7 +22,7 @@ const files = createFormatEditor(store, {
 
 files.write('config.json', '{}'); // every method of mem-fs-editor
 
-files.render('templates/**', 'app', { name: 'app' }); // `.ejs` templates rendered with EJS, the other files copied
+files.copyTpl('templates/**', 'app', { name: 'app' }); // `.ejs` templates rendered by the format, the others by mem-fs-editor
 const config = files.parse<Config>('config.json', defaults);
 files.merge('config.json', { server: { port: 8080 } }); // merged deeply into the current contents, pending writes included
 files.edit('README.md', contents => `${contents}\n## Usage\n`);
@@ -34,8 +34,8 @@ files.edit('README.md', contents => `${contents}\n## Usage\n`);
 
 A render format:
 
-- `render(file, data, options)`: renders a template, returning `{ contents, path? }`; enables `render()`. `file` is `{ sourcePath, destinationPath, to, contents }`: `to` is the destination given to the method.
-- `renderAsync(file, data, options)`: the same, may return a promise; used by `renderAsync()`, which uses `render` without it.
+- `render(file, data, options)`: renders a template, returning `{ contents, path? }`; enables `render()` of a render editor and `copyTpl()` of a format editor. `file` is `{ sourcePath, destinationPath, to, contents }`: `to` is the destination given to the method.
+- `renderAsync(file, data, options)`: the same, may return a promise; used by `renderAsync()` and `copyTplAsync()`, which use `render` without it.
 
 A merge format:
 
@@ -67,7 +67,7 @@ A `FormatEditor` of a mem-fs store: a `MemFsEditor`, with its methods, and the o
 
 The methods:
 
-- `render(from, to, data, options)` and `renderAsync(...)`: render each template with the render editor of its source; a template without one is copied as it is.
+- `copyTpl(from, to, data, options)` and `copyTplAsync(...)`: mem-fs-editor's, with each template rendered by the render editor of its source, which gets the data and `options.transformOptions`. A template without one is rendered by mem-fs-editor, so an editor without render editors renders as mem-fs-editor does.
 - `merge(filepath, value, options)`: merges with the merge editor of the file; a file without one throws.
 - `parse(filepath, defaults)`: the file parsed by its merge editor, or `defaults` when it doesn't exist. `read()` is mem-fs-editor's.
 - `edit(filepath, options?, ...callbacks)`: edits the file with callbacks `(contents, filepath) => contents`, each getting what the previous one returned, from the current contents in the store (pending writes included), and writes the result once. At least one callback is required. A missing file throws, unless `options.create` is set, which edits an empty file, or `options.ignoreNonExisting`, which does nothing.

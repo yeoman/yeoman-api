@@ -22,7 +22,7 @@ import { createFormatEditor } from '@yeoman/format-editor';
 import { createEjsFormat } from '@yeoman/ejs-editor';
 
 const files = createFormatEditor(store, { renderEditors: { '*.ejs': createEjsFormat({ compiledTemplates: true }) } });
-files.render('templates/**', 'app', { name: 'app' }); // `.ejs` templates rendered with EJS, the other files copied
+files.copyTpl('templates/**', 'app', { name: 'app' }); // `.ejs` templates rendered by this package, the others by mem-fs-editor
 ```
 
 ## Rendering
