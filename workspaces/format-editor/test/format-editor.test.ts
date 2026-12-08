@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { create as createMemFs } from 'mem-fs';
 import { MemFsEditor, create as createEditor } from 'mem-fs-editor';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'expect-node';
 import {
   type FormatFile,
   MergeEditor,
@@ -11,7 +11,7 @@ import {
   createFormatEditor,
   createJsonEditor,
   deepMerge,
-} from '../src/index.js';
+} from '../src/index.ts';
 
 type Data = Record<string, string>;
 

@@ -2,10 +2,10 @@ import process from 'node:process';
 import { createRequire } from 'node:module';
 import console from 'node:console';
 import chalk from 'chalk';
-import type { InputOutputAdapter, Logger, PromptAnswers, PromptQuestions } from '../types/index.js';
-import { createLogger } from './log.js';
-import { PromptModule, createAdapterPromptModule } from './inquirer.js';
-import { abortWithSignal } from './signal.js';
+import type { InputOutputAdapter, Logger, PromptAnswers, PromptQuestions } from '../types/index.ts';
+import { createLogger } from './log.ts';
+import { type PromptModule, createAdapterPromptModule } from './inquirer.ts';
+import { abortWithSignal } from './signal.ts';
 
 const require = createRequire(import.meta.url);
 

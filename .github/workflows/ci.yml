@@ -24,10 +24,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        node-version: [20.x, 22.x, 24.x]
+        # The tests run with expect-node, which needs the type stripping of node 22.18.
+        node-version: [22.x, 24.x]
         exclude:
-          - os: macos-latest
-            node-version: 20.x
           - os: macos-latest
             node-version: 22.x
 

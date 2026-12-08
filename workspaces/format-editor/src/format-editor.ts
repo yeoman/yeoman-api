@@ -160,10 +160,13 @@ const toTransformResult = (file: { destinationPath: string }, result: FormatResu
  * A render editor: renders templates to their destinations.
  */
 export class RenderEditor<Data, Options = unknown> {
-  constructor(
-    protected readonly editor: FormatEditorBase,
-    readonly format: RenderFormat<Data, Options>,
-  ) {}
+  protected readonly editor: FormatEditorBase;
+  readonly format: RenderFormat<Data, Options>;
+
+  constructor(editor: FormatEditorBase, format: RenderFormat<Data, Options>) {
+    this.editor = editor;
+    this.format = format;
+  }
 
   /** Renders templates to `to`, copied with the editor's `copy()`. Needs `render`. */
   render(from: string | string[], to: string, data: Data, { renderOptions, ...copyOptions }: RenderOptions<Options> = {}): void {
@@ -193,10 +196,13 @@ export class RenderEditor<Data, Options = unknown> {
  * A merge editor: merges values into files.
  */
 export class MergeEditor<Value, Options = unknown> {
-  constructor(
-    protected readonly editor: FormatEditorBase,
-    readonly format: MergeFormat<Value, Options>,
-  ) {}
+  protected readonly editor: FormatEditorBase;
+  readonly format: MergeFormat<Value, Options>;
+
+  constructor(editor: FormatEditorBase, format: MergeFormat<Value, Options>) {
+    this.editor = editor;
+    this.format = format;
+  }
 
   /**
    * Merges a value into a file, with its current contents in the store (pending writes included), and creates it from

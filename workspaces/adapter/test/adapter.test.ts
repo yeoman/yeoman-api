@@ -1,11 +1,11 @@
 import process from 'node:process';
-import { afterEach, beforeEach, describe, expect, it, vitest } from 'vitest';
+import { afterEach, beforeEach, describe, exnode, expect, it } from 'expect-node';
 import assert from 'node:assert';
 import logSymbols from 'log-symbols';
 import stripAnsi from 'strip-ansi';
-import { TerminalAdapter } from '../src/adapter.js';
-import { createLogger } from '../src/log.js';
-import { QueuedAdapter } from '../src/queued-adapter.js';
+import { TerminalAdapter } from '../src/adapter.ts';
+import { createLogger } from '../src/log.ts';
+import { QueuedAdapter } from '../src/queued-adapter.ts';
 
 // The adapter does not support Node.js 20, which the other workspaces are tested on.
 const unsupportedNode = Number(process.versions.node.split('.')[0]) < 22;
@@ -25,11 +25,11 @@ describe.skipIf(unsupportedNode)('QueuedAdapter/TerminalAdapter', () => {
 
   describe('#prompt()', () => {
     let fakeAnswers: Record<string, unknown>;
-    let stub: ReturnType<typeof vitest.fn>;
+    let stub: ReturnType<typeof exnode.fn>;
 
     beforeEach(() => {
       fakeAnswers = { foo: 'bar' };
-      stub = vitest.fn().mockResolvedValue(fakeAnswers);
+      stub = exnode.fn<() => Promise<any>>().mockResolvedValue(fakeAnswers);
       adapter = new QueuedAdapter({ adapter: new TerminalAdapter({ promptModule: stub as any }) });
     });
 
@@ -72,7 +72,7 @@ describe.skipIf(unsupportedNode)('QueuedAdapter/TerminalAdapter', () => {
 
   describe('#diff()', () => {
     it('returns properly colored diffs', () => {
-      const logSpy = vitest.spyOn(adapter.actualAdapter.log, 'write');
+      const logSpy = exnode.spyOn(adapter.actualAdapter.log, 'write');
       adapter.log.colored([{ color: 'added', message: 'var' }, { message: ' ' }, { color: 'removed', message: 'let' }]);
       expect(logSpy.mock.calls[0][0]).toBe('var let');
     });
@@ -80,14 +80,14 @@ describe.skipIf(unsupportedNode)('QueuedAdapter/TerminalAdapter', () => {
 
   describe('#log()', () => {
     let logMessage: string;
-    let spyerror: ReturnType<typeof vitest.spyOn>;
-    let spylog: ReturnType<typeof vitest.spyOn>;
+    let spyerror: ReturnType<typeof exnode.spyOn>;
+    let spylog: ReturnType<typeof exnode.spyOn>;
 
     beforeEach(() => {
-      spyerror = vitest.spyOn((adapter.actualAdapter as TerminalAdapter).console, 'error');
+      spyerror = exnode.spyOn((adapter.actualAdapter as TerminalAdapter).console, 'error');
 
       logMessage = '';
-      spylog = vitest.spyOn(process.stderr, 'write').mockImplementation((chunk: any) => {
+      spylog = exnode.spyOn(process.stderr, 'write').mockImplementation((chunk: any) => {
         logMessage += String(chunk);
         return true;
       });
@@ -112,7 +112,7 @@ describe.skipIf(unsupportedNode)('QueuedAdapter/TerminalAdapter', () => {
     it('substitutes strings correctly when context argument is falsey', async () => {
       adapter.log('Zero = %d, One = %s', 0, 1);
       await adapter.onIdle();
-      expect(spyerror).toHaveBeenCalledOnce();
+      expect(spyerror).toHaveBeenCalledTimes(1);
       assert.equal(stripAnsi(logMessage), 'Zero = 0, One = 1\n');
     });
 
@@ -155,8 +155,8 @@ describe.skipIf(unsupportedNode)('QueuedAdapter/TerminalAdapter', () => {
     });
 
     it('drops the pending logs on abort', async () => {
-      const consoleError = vitest.spyOn(console, 'error').mockImplementation(() => {});
-      const unhandled = vitest.fn();
+      const consoleError = exnode.spyOn(console, 'error').mockImplementation(() => {});
+      const unhandled = exnode.fn();
       process.on('unhandledRejection', unhandled);
       try {
         const blocking = adapter.queue(async () => new Promise(resolve => setTimeout(resolve, 10)));
@@ -176,10 +176,10 @@ describe.skipIf(unsupportedNode)('QueuedAdapter/TerminalAdapter', () => {
   });
 
   describe('#log', () => {
-    let spylog: ReturnType<typeof vitest.spyOn>;
+    let spylog: ReturnType<typeof exnode.spyOn>;
 
     beforeEach(() => {
-      spylog = vitest.spyOn(process.stderr, 'write');
+      spylog = exnode.spyOn(process.stderr, 'write');
     });
 
     afterEach(() => {
@@ -219,13 +219,13 @@ describe.skipIf(unsupportedNode)('QueuedAdapter/TerminalAdapter', () => {
     });
 
     describe('statuses', () => {
-      it('#skip()');
-      it('#force()');
-      it('#create()');
-      it('#invoke()');
-      it('#conflict()');
-      it('#identical()');
-      it('#info()');
+      it.todo('#skip()');
+      it.todo('#force()');
+      it.todo('#create()');
+      it.todo('#invoke()');
+      it.todo('#conflict()');
+      it.todo('#identical()');
+      it.todo('#info()');
     });
   });
 
@@ -248,15 +248,15 @@ describe.skipIf(unsupportedNode)('QueuedAdapter/TerminalAdapter', () => {
 
   describe('#queue()', () => {
     it('should return the result of the queued function', async () => {
-      const stub = vitest.fn().mockReturnValue(true);
+      const stub = exnode.fn().mockReturnValue(true);
       const result = await adapter.queue(stub);
-      expect(stub).toHaveBeenCalledOnce();
+      expect(stub).toHaveBeenCalledTimes(1);
       expect(result).toBe(true);
     });
 
     it('should not be executed on aborted adapter', async () => {
       adapter.close();
-      const stub = vitest.fn();
+      const stub = exnode.fn();
       try {
         await adapter.queue(stub);
       } catch {
@@ -289,7 +289,7 @@ describe.skipIf(unsupportedNode)('QueuedAdapter/TerminalAdapter', () => {
           controller.abort('cancelled');
           expect(queuedAdapter.signal.aborted).toBe(true);
           expect(queuedAdapter.actualAdapter.signal?.reason).toBe('cancelled');
-          const task = vitest.fn();
+          const task = exnode.fn();
           await expect(queuedAdapter.queue(task)).rejects.toBe('cancelled');
           expect(task).not.toHaveBeenCalled();
         }
@@ -300,7 +300,9 @@ describe.skipIf(unsupportedNode)('QueuedAdapter/TerminalAdapter', () => {
       let terminalAdapter: TerminalAdapter;
 
       beforeEach(() => {
-        terminalAdapter = new TerminalAdapter({ promptModule: vitest.fn().mockRejectedValue(new Error('abort')) as any });
+        terminalAdapter = new TerminalAdapter({
+          promptModule: exnode.fn<() => Promise<any>>().mockRejectedValue(new Error('abort')) as any,
+        });
       });
 
       it('on failure it should abort the adapter', async () => {
@@ -317,7 +319,7 @@ describe.skipIf(unsupportedNode)('QueuedAdapter/TerminalAdapter', () => {
     describe('QueuedAdapter#prompt()', () => {
       beforeEach(() => {
         adapter = new QueuedAdapter({
-          adapter: new TerminalAdapter({ promptModule: vitest.fn().mockRejectedValue(new Error('abort')) as any }),
+          adapter: new TerminalAdapter({ promptModule: exnode.fn<() => Promise<any>>().mockRejectedValue(new Error('abort')) as any }),
         });
       });
 

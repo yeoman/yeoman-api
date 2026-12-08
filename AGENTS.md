@@ -41,12 +41,12 @@ version rather than whatever is globally installed.
 
 | Workspace                  | Package                 | Build | Tests                    |
 | -------------------------- | ----------------------- | ----- | ------------------------ |
-| `workspaces/adapter`       | `@yeoman/adapter`       | `tsc` | `vitest run --coverage`  |
-| `workspaces/conflicter`    | `@yeoman/conflicter`    | `tsc` | `vitest run --coverage`  |
-| `workspaces/namespace`     | `@yeoman/namespace`     | `tsc` | `vitest run --coverage`  |
-| `workspaces/format-editor` | `@yeoman/format-editor` | `tsc` | `vitest run --coverage`  |
-| `workspaces/ejs-editor`    | `@yeoman/ejs-editor`    | `tsc` | `vitest run --coverage`  |
-| `workspaces/transform`     | `@yeoman/transform`     | `tsc` | `vitest run --coverage`  |
+| `workspaces/adapter`       | `@yeoman/adapter`       | `tsc` | `exnode --coverage`      |
+| `workspaces/conflicter`    | `@yeoman/conflicter`    | `tsc` | `exnode --coverage`      |
+| `workspaces/namespace`     | `@yeoman/namespace`     | `tsc` | `exnode --coverage`      |
+| `workspaces/format-editor` | `@yeoman/format-editor` | `tsc` | `exnode --coverage`      |
+| `workspaces/ejs-editor`    | `@yeoman/ejs-editor`    | `tsc` | `exnode --coverage`      |
+| `workspaces/transform`     | `@yeoman/transform`     | `tsc` | `exnode --coverage`      |
 | `workspaces/types`         | `@yeoman/types`         | `tsc` | none — declarations only |
 | `workspaces/eslint`        | `@yeoman/eslint`        | none  | none — config only       |
 

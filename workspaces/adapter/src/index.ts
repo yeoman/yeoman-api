@@ -1,4 +1,4 @@
-export * from './adapter.js';
-export * from './log.js';
-export * from './queued-adapter.js';
-export * as testing from './testing/index.js';
+export * from './adapter.ts';
+export * from './log.ts';
+export * from './queued-adapter.ts';
+export * as testing from './testing/index.ts';

@@ -34,7 +34,7 @@
     "precommit": "lint-staged",
     "prepare": "npm run build",
     "pretest": "tsc -p tsconfig.test.json",
-    "test": "vitest run --coverage"
+    "test": "exnode --coverage"
   },
   "engines": {
     "node": "^16.13.0 || >=18.12.0"

@@ -1,1 +1,1 @@
-export * from './format-editor.js';
+export * from './format-editor.ts';

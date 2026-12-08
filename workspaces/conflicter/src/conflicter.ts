@@ -8,12 +8,19 @@ import type { ColoredMessage, QueuedAdapter } from '@yeoman/types';
 import { isBinary } from '@yeoman/file-util';
 import type expand from '@inquirer/expand';
 import type { Separator } from '@inquirer/expand';
-import { type Change, ChangeObject, DiffLinesOptionsNonabortable, DiffWordsOptionsNonabortable, diffLines, diffWords } from 'diff';
+import {
+  type Change,
+  type ChangeObject,
+  type DiffLinesOptionsNonabortable,
+  type DiffWordsOptionsNonabortable,
+  diffLines,
+  diffWords,
+} from 'diff';
 import { type FileTransform, loadFile } from 'mem-fs';
 import type { MemFsEditorFile } from 'mem-fs-editor';
 import { clearFileState, setModifiedFileState } from 'mem-fs-editor/state';
 import { transform } from 'p-transform';
-import { binaryDiff } from './binary-diff.js';
+import { binaryDiff } from './binary-diff.ts';
 
 const statusToSkipFile = [
   'skip',
@@ -108,6 +115,7 @@ const prepareChange = (changes: string, prefix: string) =>
  * confirmation before proceeding with the actual write.
  */
 export class Conflicter {
+  readonly adapter: InputOutputAdapter;
   force: boolean;
   bail: boolean;
   ignoreWhitespace: boolean;
@@ -117,10 +125,8 @@ export class Conflicter {
   diffOptions?: DiffWordsOptionsNonabortable | DiffLinesOptionsNonabortable;
   customizeActions: CustomizeActions;
 
-  constructor(
-    readonly adapter: InputOutputAdapter,
-    options?: ConflicterOptions,
-  ) {
+  constructor(adapter: InputOutputAdapter, options?: ConflicterOptions) {
+    this.adapter = adapter;
     this.force = options?.force ?? false;
     this.bail = options?.bail ?? false;
     this.ignoreWhitespace = options?.ignoreWhitespace ?? false;

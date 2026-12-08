@@ -1,11 +1,11 @@
 import events from 'node:events';
 import { createRequire } from 'node:module';
 import { Duplex, Writable } from 'node:stream';
-import type { Logger, PromptAnswers, PromptQuestions, QueuedAdapter, Task } from '../../types/index.js';
+import type { Logger, PromptAnswers, PromptQuestions, QueuedAdapter, Task } from '../../types/index.ts';
 
-import { createLogger } from '../log.js';
-import { PromptModule, createAdapterPromptModule } from '../inquirer.js';
-import { abortWithSignal } from '../signal.js';
+import { createLogger } from '../log.ts';
+import { type PromptModule, createAdapterPromptModule } from '../inquirer.ts';
+import { abortWithSignal } from '../signal.ts';
 
 const require = createRequire(import.meta.url);
 

@@ -1,3 +1,3 @@
-export * from './conflicter.js';
-export * from './yo-resolve.js';
-export * from './transform.js';
+export * from './conflicter.ts';
+export * from './yo-resolve.ts';
+export * from './transform.ts';
