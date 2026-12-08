@@ -1,6 +1,6 @@
 import { isBinary } from '@yeoman/file-util';
 import { type FormatEditorBase, type FormatFile, type FormatResult, RenderEditor, type RenderFormat } from '@yeoman/format-editor';
-import { render } from 'ejs';
+import ejs from 'ejs';
 import { type CompiledTemplateOptions, isCompiledTemplate, renderCompiledTemplate } from './compiled-template.js';
 
 export type EjsData = Record<string, any>;
@@ -40,7 +40,7 @@ const renderPath = (destinationPath: string, data: EjsData, options: EjsRenderOp
   }
 
   // The cache uses the filename as key, and the path has none.
-  return render(destinationPath, data, { ...options, cache: false, async: false }) as string;
+  return ejs.render(destinationPath, data, { ...options, cache: false, async: false }) as string;
 };
 
 /** A file rendered without EJS, or the text EJS renders. */
@@ -81,7 +81,7 @@ export function createEjsFormat<Data extends EjsData = EjsData>({
         throw new Error('Async EJS rendering is not supported, use renderAsync()');
       }
 
-      return { path: prepared.path, contents: render(prepared.text, data, prepared.renderOptions) as string };
+      return { path: prepared.path, contents: ejs.render(prepared.text, data, prepared.renderOptions) as string };
     },
     async renderAsync(file, data, options): Promise<FormatResult> {
       const prepared = prepare(file, data, options);
@@ -89,7 +89,7 @@ export function createEjsFormat<Data extends EjsData = EjsData>({
         return prepared;
       }
 
-      return { path: prepared.path, contents: await render(prepared.text, data, prepared.renderOptions) };
+      return { path: prepared.path, contents: await ejs.render(prepared.text, data, prepared.renderOptions) };
     },
   };
 }
