@@ -842,9 +842,12 @@ describe.skipIf(unsupportedNode)('QueuedAdapter/TerminalAdapter', () => {
             adapter.progress(
               async ({ step }) => {
                 step('prefix', 'message');
-                while (!output.text.includes('task : prefix message')) {
+                // The spinner renders the step at its next frame: waited for at most a second, never forever.
+                for (let attempt = 0; attempt < 200 && !output.text.includes('task : prefix message'); attempt++) {
                   await delay(5);
                 }
+
+                expect(output.text).toContain('task : prefix message');
                 throw error;
               },
               { name: 'task' },
