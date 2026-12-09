@@ -803,9 +803,12 @@ describe.skipIf(unsupportedNode)('QueuedAdapter/TerminalAdapter', () => {
             async ({ step }) => {
               expect(output.text).toContain('task');
               step('prefix', 'message %s', 'formatted');
-              while (!output.text.includes('task : prefix message formatted')) {
+              // The spinner renders the step at its next frame: waited for at most a second, never forever.
+              for (let attempt = 0; attempt < 200 && !output.text.includes('task : prefix message formatted'); attempt++) {
                 await delay(5);
               }
+
+              expect(output.text).toContain('task : prefix message formatted');
               return 'result';
             },
             { name: 'task' },
