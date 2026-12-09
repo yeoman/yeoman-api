@@ -171,15 +171,28 @@ describe('Namespace', () => {
       assert.equal(namespace.complete, 'other:client#2?');
     });
 
-    it('keeps the parts the new namespace does not have', () => {
-      const namespace = requireNamespace('@scope/foo-bar:app#1?');
+    it('returns the namespace that was set', () => {
+      const namespace = requireNamespace('@scope/foo-bar:app');
       namespace.namespace = 'other';
-      assert.equal(namespace.scope, '@scope');
+      assert.equal(namespace.scope, undefined);
       assert.equal(namespace.unscoped, 'other');
-      assert.equal(namespace.generator, 'app');
+      assert.equal(namespace.generator, undefined);
+      assert.equal(namespace.namespace, 'other');
+
+      namespace.namespace = '@scope/foo-bar:app';
+      namespace.namespace = 'other:client';
+      assert.equal(namespace.namespace, 'other:client');
+    });
+
+    it('keeps the instanceId, the semver, the methods and the flags the new namespace does not have', () => {
+      const namespace = requireNamespace('@scope/foo-bar:app@^1.0.0@#1+update?');
+      namespace.namespace = 'other';
+      assert.equal(namespace.namespace, 'other');
+      assert.equal(namespace.semver, '^1.0.0');
       assert.equal(namespace.instanceId, '1');
+      assert.deepStrictEqual(namespace.methods, ['update']);
       assert.equal(namespace.flags, '?');
-      assert.equal(namespace.complete, '@scope/other:app#1?');
+      assert.equal(namespace.complete, 'other@^1.0.0@#1+update?');
     });
   });
 
