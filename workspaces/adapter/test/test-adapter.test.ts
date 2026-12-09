@@ -320,5 +320,24 @@ describe.skipIf(unsupportedNode)('TestAdapter', () => {
       expect((withOptions.log as any).own()).toBe('own spy');
       expect((withOptions.log as any).custom).toBe(undefined);
     });
+
+    it('sets the default of throwOnMissingAnswer', async () => {
+      const warn = exnode.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        defineConfig({ throwOnMissingAnswer: true });
+
+        await expect(new TestAdapter().prompt([{ name: 'respuesta', message: 'foo', type: 'input' }])).rejects.toThrow(
+          'yeoman-test: question respuesta was asked but answer was not provided',
+        );
+
+        // The option of an adapter replaces the default.
+        const withOption = new TestAdapter({ throwOnMissingAnswer: false });
+        await expect(withOption.prompt([{ name: 'respuesta', message: 'foo', type: 'input' }])).resolves.toEqual({
+          respuesta: undefined,
+        });
+      } finally {
+        warn.mockRestore();
+      }
+    });
   });
 });

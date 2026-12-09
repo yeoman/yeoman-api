@@ -112,7 +112,7 @@ export class TestAdapter<LogType extends Logger = Logger, SpyType = any> impleme
       log = defaultConfig.log ?? createLogger(),
       mockedAnswers,
       callback,
-      throwOnMissingAnswer,
+      throwOnMissingAnswer = defaultConfig.throwOnMissingAnswer,
       signal,
     } = options;
 
