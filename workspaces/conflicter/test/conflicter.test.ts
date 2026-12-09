@@ -392,6 +392,72 @@ describe('Conflicter', () => {
       assert.ok(printDiffSpy.mock.calls.length === 1);
     });
 
+    it('prints the binary diff of a deleted binary file with diff status', async () => {
+      const file: ConflicterFile = {
+        path: path.join(__dirname, 'fixtures/conflicter/yeoman-logo.png'),
+        conflicter: 'diff',
+        state: 'deleted',
+        contents: null,
+      };
+
+      await pipeline(
+        Duplex.from([file]),
+        conflicter.createTransform(),
+        transform(() => {}),
+      );
+
+      expect(testAdapter.log.writeln).toHaveBeenCalledTimes(1);
+      expect(testAdapter.log.writeln).toHaveBeenCalledWith(expect.stringMatching(/Existing.*Replacement.*Diff/));
+      expect(testAdapter.log.writeln).toHaveBeenCalledWith(expect.stringMatching(/12\.9 kB.*0 B.*-12\.9 kB/));
+      expect(testAdapter.log.colored).not.toHaveBeenCalled();
+      assert.equal(file.state, undefined);
+    });
+
+    it('does not print the diff of a missing file or of a directory with diff status', async () => {
+      const printDiffSpy = exnode.spyOn(conflicter as any, '_printDiff');
+      const missingFile: ConflicterFile = {
+        path: path.join(__dirname, 'fixtures/conflicter/file-who-does-not-exist.txt'),
+        conflicter: 'diff',
+        state: 'modified',
+        contents: Buffer.from('content'),
+      };
+      const directory: ConflicterFile = { path: path.join(__dirname, 'fixtures'), conflicter: 'diff', state: 'modified', contents: null };
+      const forwarded: ConflicterFile[] = [];
+
+      await pipeline(
+        Duplex.from([missingFile, directory]),
+        conflicter.createTransform(),
+        transform((file: ConflicterFile) => {
+          forwarded.push(file);
+        }),
+      );
+
+      expect(printDiffSpy).not.toHaveBeenCalled();
+      assert.deepStrictEqual(forwarded, [missingFile, directory]);
+      assert.equal(missingFile.state, undefined);
+      assert.equal(directory.state, undefined);
+    });
+
+    it('forwards a file when the custom action gives no status', async () => {
+      const testAdapter = new TestAdapter({ mockedAnswers: { action() {} } });
+      const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }));
+      const file: ConflicterFile = { ...conflictingFile, state: 'modified' };
+      const forwarded: ConflicterFile[] = [];
+
+      await pipeline(
+        Duplex.from([file]),
+        conflicter.createTransform(),
+        transform((file: ConflicterFile) => {
+          forwarded.push(file);
+        }),
+      );
+
+      assert.deepStrictEqual(forwarded, [file]);
+      assert.equal(file.state, 'modified');
+      assert.ok(!('conflicter' in file));
+      expect(testAdapter.log.info).toHaveBeenCalledWith(expect.stringMatching(/^Unknown conflicater action: /));
+    });
+
     it('should call customizeActions', async () => {
       await conflicter.checkForCollision({
         path: path.join(__dirname, 'fixtures/conflicter/foo.js'),
@@ -400,6 +466,335 @@ describe('Conflicter', () => {
 
       expect(customizeActions).toHaveBeenCalled();
       expect(customizeActions).toHaveBeenLastCalledWith(expect.any(Array), expect.objectContaining({ separator }));
+    });
+
+    it('displays the replacement as bigger in the diff of binary files', async () => {
+      const testAdapter = new TestAdapter({
+        mockedAnswers: createActions(['diff', 'write']),
+      });
+      const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }));
+
+      await conflicter.checkForCollision({
+        path: path.join(__dirname, 'fixtures/conflicter/testFile.tar.gz'),
+        contents: fs.readFileSync(path.join(__dirname, 'fixtures/conflicter/yeoman-logo.png')),
+      });
+
+      expect(testAdapter.log.writeln).toHaveBeenCalledWith(expect.stringMatching(/127 B.*12\.9 kB.*\+12\.8 kB/));
+    });
+
+    it('displays unchanged, added and removed lines in the diff', async () => {
+      const testAdapter = new TestAdapter({
+        mockedAnswers: createActions(['diff', 'skip']),
+      });
+      const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }));
+
+      const file = await conflicter.checkForCollision({
+        path: path.join(__dirname, 'fixtures/conflicter/file-conflict.txt'),
+        contents: Buffer.from('initial content\nmore content\n'),
+      });
+
+      assert.equal(file.conflicter, 'skip');
+      expect(testAdapter.log.colored).toHaveBeenCalledTimes(1);
+      expect(testAdapter.log.colored).toHaveBeenCalledWith([
+        { message: '\n' },
+        { message: 'removed', color: 'removed' },
+        { message: '' },
+        { message: 'added', color: 'added' },
+        { message: '\n\n' },
+        { message: ' initial content\n' },
+        { message: '+more content', color: 'added' },
+        { message: '\n' },
+        { message: '\n\n' },
+      ]);
+    });
+
+    it('displays the file mode changes in the diff', async () => {
+      const filePath = path.join(__dirname, 'fixtures/conflicter/file-conflict.txt');
+      const diskMode = fs.statSync(filePath).mode;
+      const newMode = diskMode === 0o10_0777 ? 0o10_0644 : 0o10_0777;
+      const testAdapter = new TestAdapter({
+        mockedAnswers: createActions(['diff', 'skip']),
+      });
+      const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }));
+
+      const file = await conflicter.checkForCollision({
+        path: filePath,
+        contents: Buffer.from('new content\n'),
+        stat: { mode: newMode },
+      });
+
+      const expectedModes = [Number.parseInt(diskMode.toString(8), 10), Number.parseInt(newMode.toString(8), 10)];
+      assert.deepStrictEqual(file.fileModeChanges, expectedModes);
+      expect(testAdapter.log.colored).toHaveBeenCalledTimes(2);
+      expect(testAdapter.log.colored).toHaveBeenNthCalledWith(1, [
+        { message: `\nold mode ${expectedModes[0]}`, color: 'removed' },
+        { message: `\nnew mode ${expectedModes[1]}`, color: 'added' },
+        { message: '\n' },
+      ]);
+      expect(testAdapter.log.colored).toHaveBeenNthCalledWith(
+        2,
+        expect.arrayContaining([
+          { message: '-initial content', color: 'removed' },
+          { message: '+new content', color: 'added' },
+        ]),
+      );
+    });
+
+    it('gives a conflict on same binary files with a different mode', async () => {
+      const filePath = path.join(__dirname, 'fixtures/conflicter/yeoman-logo.png');
+      const diskMode = fs.statSync(filePath).mode;
+      const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }), { bail: true });
+
+      await expect(
+        conflicter.checkForCollision({
+          path: filePath,
+          contents: fs.readFileSync(filePath),
+          stat: { mode: diskMode === 0o10_0777 ? 0o10_0644 : 0o10_0777 },
+        }),
+      ).rejects.toThrow(/Process aborted by conflict: (.*)yeoman-logo.png/s);
+      expect(testAdapter.log.writeln).toHaveBeenCalledWith('Aborting ...');
+    });
+
+    it('does not give a conflict on the same mode', async () => {
+      const filePath = path.join(__dirname, 'fixtures/conflicter/file-conflict.txt');
+      const file = await conflicter.checkForCollision({
+        path: filePath,
+        contents: fs.readFileSync(filePath),
+        stat: { mode: fs.statSync(filePath).mode },
+      });
+
+      assert.equal(file.conflicter, 'skip');
+      assert.equal(file.fileModeChanges, undefined);
+    });
+
+    it('does not give a conflict on an empty file kept empty', async () => {
+      const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }), { regenerate: true });
+      const file = await conflicter.checkForCollision({
+        path: path.join(__dirname, 'fixtures/conflicter/empty.txt'),
+        contents: Buffer.from(''),
+      });
+
+      assert.equal(file.conflicter, 'identical');
+      assert.equal(file.changesDetected, undefined);
+    });
+
+    it('gives a conflict on an empty file receiving content', async () => {
+      const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }), { dryRun: true });
+      const file = await conflicter.checkForCollision({
+        path: path.join(__dirname, 'fixtures/conflicter/empty.txt'),
+        contents: Buffer.from('content\n'),
+      });
+
+      assert.equal(file.conflicter, 'skip');
+      assert.equal(file.changesDetected, true);
+      assert.deepStrictEqual(
+        file.conflicterChanges?.map(({ added, removed, value }) => ({ added, removed, value })),
+        [{ added: true, removed: false, value: 'content\n' }],
+      );
+    });
+
+    it('passes diffOptions to the diff', async () => {
+      const filePath = path.join(__dirname, 'fixtures/conflicter/file-conflict.txt');
+      const contents = Buffer.from('INITIAL CONTENT\n');
+
+      const defaultFile = await new Conflicter(new QueuedAdapter({ adapter: testAdapter }), { dryRun: true }).checkForCollision({
+        path: filePath,
+        contents,
+      });
+      assert.equal(defaultFile.changesDetected, true);
+
+      const ignoreCaseFile = await new Conflicter(new QueuedAdapter({ adapter: testAdapter }), {
+        dryRun: true,
+        ignoreWhitespace: true,
+        diffOptions: { ignoreCase: true },
+      }).checkForCollision({ path: filePath, contents });
+      assert.equal(ignoreCaseFile.changesDetected, undefined);
+    });
+
+    it('treats the file as identical when diffOptions makes the diff give no result', async () => {
+      const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }), {
+        regenerate: true,
+        // An abortable option is not accepted by the types, the diff returns undefined with it.
+        diffOptions: { maxEditLength: 1 } as any,
+      });
+      const file = await conflicter.checkForCollision({
+        path: path.join(__dirname, 'fixtures/conflicter/foo.js'),
+        contents: Buffer.from('one\ntwo\nthree\nfour\n'),
+      });
+
+      assert.equal(file.conflicter, 'identical');
+      assert.equal(file.conflicterChanges, undefined);
+    });
+
+    it('uses cwd for the relative path', async () => {
+      const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }), {
+        cwd: path.join(__dirname, 'fixtures'),
+        bail: true,
+      });
+
+      await expect(
+        conflicter.checkForCollision({
+          path: path.join(__dirname, 'fixtures/conflicter/file-conflict.txt'),
+          contents: Buffer.from('new content\n'),
+        }),
+      ).rejects.toMatchObject({
+        message: `Process aborted by conflict: ${path.join('conflicter', 'file-conflict.txt')}`,
+        file: { relativePath: path.join('conflicter', 'file-conflict.txt'), conflicter: 'conflict' },
+      });
+    });
+
+    it('bail disables the force option', () => {
+      const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }), { bail: true, force: true });
+      assert.equal(conflicter.force, false);
+      assert.equal(new Conflicter(new QueuedAdapter({ adapter: testAdapter }), { force: true }).force, true);
+    });
+
+    it('user choose "abort"', async () => {
+      const testAdapter = new TestAdapter({ mockedAnswers: { action: 'abort' } });
+      const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }));
+
+      await expect(conflicter.checkForCollision(conflictingFile)).rejects.toThrow('Process aborted by user');
+      expect(testAdapter.log.writeln).toHaveBeenCalledWith('Aborting ...');
+    });
+
+    it('aborts when the diff is asked too many times', async () => {
+      const testAdapter = new TestAdapter({
+        mockedAnswers: createActions(['diff', 'diff', 'diff', 'diff', 'write']),
+      });
+      const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }));
+
+      await expect(conflicter.checkForCollision(conflictingFile)).rejects.toThrow(/^Recursive error Overwrite (.*)conflicter.test.ts\?$/s);
+      expect(testAdapter.log.colored).toHaveBeenCalledTimes(4);
+      assert.equal(testAdapter.calls.length, 4);
+    });
+
+    it('overwrites the files already waiting once the user choose "force"', async () => {
+      const testAdapter = new TestAdapter({ mockedAnswers: { action: 'force' } });
+      const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }));
+
+      const [first, second] = await Promise.all([
+        conflicter.checkForCollision(conflictingFile),
+        conflicter.checkForCollision({ path: path.join(__dirname, 'fixtures/conflicter/foo.js'), contents: Buffer.from('') }),
+      ]);
+
+      assert.equal(first.conflicter, 'force');
+      assert.equal(second.conflicter, 'force');
+      assert.equal(conflicter.force, true);
+      assert.equal(testAdapter.calls.length, 1);
+      expect(testAdapter.log.force).toHaveBeenCalledTimes(2);
+    });
+
+    it('user choose "reload" and the file is still conflicting', async () => {
+      const testAdapter = new TestAdapter({
+        mockedAnswers: createActions(['reload', 'skip']),
+      });
+      const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }));
+
+      const file = await conflicter.checkForCollision(conflictingFile);
+      assert.equal(file.conflicter, 'skip');
+      assert.equal(testAdapter.calls.length, 2);
+    });
+
+    it('user choose "reload" and the file is not conflicting anymore', async () => {
+      const filePath = path.join(__dirname, 'fixtures/conflicter/file-conflict.txt');
+      const testAdapter = new TestAdapter({
+        mockedAnswers: {
+          action({ file }: { file: ConflicterFile }) {
+            // Same as the file changed at the disk to the new content.
+            file.contents = fs.readFileSync(filePath);
+            return 'reload';
+          },
+        },
+      });
+      const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }), { regenerate: true });
+
+      const file = await conflicter.checkForCollision({ path: filePath, contents: Buffer.from('new content\n') });
+      assert.equal(file.conflicter, 'identical');
+      assert.equal(testAdapter.calls.length, 1);
+      expect(testAdapter.log.identical).toHaveBeenCalledTimes(1);
+    });
+
+    it('user choose "edit" and writes the content of the disk', async () => {
+      const testAdapter = new TestAdapter({
+        mockedAnswers: { action: 'edit', content: 'initial content\n' },
+      });
+      const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }));
+
+      const file = await conflicter.checkForCollision({
+        path: path.join(__dirname, 'fixtures/conflicter/file-conflict.txt'),
+        contents: Buffer.from('new content\n'),
+      });
+
+      assert.equal(file.conflicter, 'skip');
+      assert.equal(file.contents?.toString(), 'initial content\n');
+      assert.equal(testAdapter.calls.length, 2);
+      expect(testAdapter.calls[1].question).toMatchObject({
+        name: 'content',
+        type: 'editor',
+        default: 'new content\n',
+        message: `Edit ${path.join('test', 'fixtures', 'conflicter', 'file-conflict.txt')}`,
+      });
+    });
+
+    it('user choose "edit" and the edited content is still conflicting', async () => {
+      const testAdapter = new TestAdapter({
+        mockedAnswers: Object.assign(createActions(['edit', 'write']), { content: 'edited content\n' }),
+      });
+      const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }));
+
+      const file = await conflicter.checkForCollision({
+        path: path.join(__dirname, 'fixtures/conflicter/file-conflict.txt'),
+        contents: Buffer.from('new content\n'),
+      });
+
+      assert.equal(file.conflicter, 'force');
+      assert.equal(file.contents?.toString(), 'edited content\n');
+      assert.equal(testAdapter.calls.length, 3);
+    });
+
+    it('user choose "edit" on a deleted file and gives no content', async () => {
+      const testAdapter = new TestAdapter({
+        mockedAnswers: createActions(['edit', 'skip']),
+      });
+      const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }));
+
+      const file = await conflicter.checkForCollision({
+        path: path.join(__dirname, 'fixtures/conflicter/file-conflict.txt'),
+        contents: null,
+      });
+
+      assert.equal(file.conflicter, 'skip');
+      assert.equal(file.contents?.toString(), '');
+      assert.equal(testAdapter.calls.length, 3);
+    });
+
+    it('logs an unknown action', async () => {
+      const testAdapter = new TestAdapter({ mockedAnswers: { action: 'unknown' } });
+      const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }));
+
+      const file = await conflicter.checkForCollision(conflictingFile);
+      assert.equal(file.conflicter, 'unknown');
+      expect(testAdapter.log.info).toHaveBeenCalledWith('Unknown conflicater action: unknown');
+    });
+
+    it('asks using an adapter without queue', async () => {
+      const testAdapter = new TestAdapter({ mockedAnswers: { action: 'write' } });
+      const adapter = { log: testAdapter.log, prompt: testAdapter.prompt.bind(testAdapter) };
+      const conflicter = new Conflicter(adapter as any);
+
+      const file = await conflicter.checkForCollision(conflictingFile);
+      assert.equal(file.conflicter, 'force');
+      assert.equal(testAdapter.calls.length, 1);
+      expect(testAdapter.log.conflict).toHaveBeenCalledWith(path.join('test', 'conflicter.test.ts'));
+      expect(testAdapter.log.force).toHaveBeenCalledWith(path.join('test', 'conflicter.test.ts'));
+    });
+
+    it('throws when the queue of the adapter does not return the file', async () => {
+      const queue = exnode.fn(async () => {});
+      const conflicter = new Conflicter({ log: testAdapter.log, queue } as any);
+
+      await expect(conflicter.checkForCollision(conflictingFile)).rejects.toThrow('A conflicter file was not returned');
+      expect(queue).toHaveBeenCalledTimes(1);
     });
   });
 });

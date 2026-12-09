@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { beforeEach, describe, exnode, expect, it } from 'expect-node';
-import { type File, filePipeline, filterPattern, passthrough, transformContents } from '../src/transform.ts';
+import { type File, filePipeline, filterPattern, passthrough, transformContents, transformFileField } from '../src/transform.ts';
 
 type TestFile = File & {
   state?: 'modified' | 'deleted';
@@ -196,6 +196,41 @@ describe('Transform stream', () => {
       expect(spyTransformPost).toHaveBeenCalledWith(expect.objectContaining({ path: expect.stringMatching('.yo-rc.json') }));
       expect(spyTransformPost).toHaveBeenCalledWith(expect.objectContaining({ path: expect.stringMatching('.yo-resolve') }));
       expect(spyTransformPost).toHaveBeenCalledWith(expect.objectContaining({ path: expect.stringMatching('.yo-rc-global.json') }));
+    });
+  });
+
+  describe('transformFileField()', () => {
+    it('should set the value given in the files of the pattern', async () => {
+      await filePipeline(stream, [
+        transformFileField<'conflicter', TestFile>('conflicter', 'force', { pattern: '**/{.yo-rc.json,.yo-resolve}' }),
+        passthrough(file => spyTransformPost(file)),
+      ]);
+
+      expect(spyTransformPost).toHaveBeenCalledTimes(files.length);
+      expect(yoRcFile.conflicter).toBe('force');
+      expect(yoResolveFile.conflicter).toBe('force');
+      expect(yoRcGlobalFile.conflicter).toBeUndefined();
+      expect(conflicterSkippedFile.conflicter).toBe('skip');
+    });
+
+    it('should set the value the function returns, given the value and the file', async () => {
+      const spy = exnode.fn((value?: string, file?: TestFile) => `${value}:${file?.path}`);
+      await filePipeline(stream, [
+        transformFileField<'conflicter', TestFile>('conflicter', spy, { filter: file => file.conflicter === 'skip' }),
+      ]);
+
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(spy).toHaveBeenCalledWith('skip', conflicterSkippedFile);
+      expect(conflicterSkippedFile.conflicter).toBe('skip:conflicterSkippedFile');
+    });
+  });
+
+  describe('filePipeline()', () => {
+    it('should give the options to the pipeline', async () => {
+      await expect(filePipeline(stream, [passthrough(file => spyTransformPost(file))], { signal: AbortSignal.abort() })).rejects.toThrow(
+        expect.objectContaining({ name: 'AbortError' }),
+      );
+      expect(spyTransformPost).not.toHaveBeenCalled();
     });
   });
 
