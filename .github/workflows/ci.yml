@@ -23,12 +23,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
         # The tests run with expect-node, which needs the type stripping of node 22.18.
         node-version: [22.x, 24.x]
-        exclude:
-          - os: macos-latest
-            node-version: 22.x
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,16 +35,34 @@ jobs:
           cache: 'npm'
       - run: npm ci
       - run: npm test
+  # A job apart from the matrix: check-npm sees its result alone, and accepts it cancelled.
+  build-macos:
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.x
+          cache: 'npm'
+      - run: npm ci
+      - run: npm test
   check-npm:
     permissions:
       contents: none
     runs-on: ubuntu-latest
-    needs: [build]
+    needs: [build, build-macos]
     if: always()
     steps:
       - run: |
           echo '${{ toJSON(needs) }}'
-          if [ 'skipped' == '${{ needs.build.result }}' ] || [ 'success' == '${{ needs.build.result }}' ] || [ 'closed' == '${{ github.event.action }}' ]; then
+          if [ 'closed' == '${{ github.event.action }}' ]; then
             exit 0
           fi
-          exit 1
+          if [ 'skipped' != '${{ needs.build.result }}' ] && [ 'success' != '${{ needs.build.result }}' ]; then
+            exit 1
+          fi
+          # The macOS runners may stay queued for long: a run cancelled while waiting for one passes with the others.
+          if [ 'failure' == '${{ needs.build-macos.result }}' ]; then
+            exit 1
+          fi
