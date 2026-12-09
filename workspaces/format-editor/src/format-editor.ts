@@ -46,15 +46,18 @@ export type MergeValue<Value> = Value extends unknown[]
 /**
  * A merge format: how its files are read and merged. Without `merge`, a value is merged into the value of the file,
  * parsed with `parse` and written with `stringify`, by `mergeValue`, or `deepMerge()` without one.
- * `Merged` is the value merged, a part of the value of the file by default: a format with `mergeValue` or `merge`
- * merges any other value, as the definition of what to add to the file.
+ * `Merged` is the value merged, a part of the value of the file by default. Any other one, as the definition of what
+ * to add to the file, needs `mergeValue` or `merge`: `deepMerge()` merges only a part of the value of the file.
  */
 export type MergeFormat<Value, Options, Merged = MergeValue<Value>> = {
   /** Converts a file to a value; enables `parse()` of a format editor. */
   parse?: (file: { path: string; contents: Buffer }) => Value;
   /** Converts a value to the contents of a file. */
   stringify?: (value: Value, options?: Options) => string | Buffer;
-  /** The value of a file which doesn't exist, merged into. Without it the file is created from the value merged. */
+  /**
+   * The value of a file which doesn't exist, merged into: a new value at each call, as `mergeValue` may change it.
+   * Without it the file is created from the value merged. Not used with `merge`, which gets no contents.
+   */
   empty?: () => Value;
   /**
    * Merges a value into the value of a file, and returns the new value, which may be the one given, changed.
@@ -230,15 +233,15 @@ export class MergeEditor<Value, Options = unknown, Merged = MergeValue<Value>> {
       throw new Error('merge() needs a format with `merge`, or `parse` and `stringify`');
     }
 
-    const current = contents === undefined ? empty?.() : parse({ path: filepath, contents });
     let merged: Value;
-    if (current === undefined) {
+    if (contents === undefined && !empty) {
       if (mergeValue) {
         throw new Error(`merge() of ${filepath}, which doesn't exist, needs a format with \`empty\``);
       }
 
       merged = value as unknown as Value;
     } else {
+      const current = contents === undefined ? empty!() : parse({ path: filepath, contents });
       merged = mergeValue ? mergeValue(current, value) : deepMerge(current, value as MergeValue<Value>);
     }
 

@@ -175,6 +175,26 @@ describe('format editors', () => {
         expect(editor.read(file('missing.txt'))).toBe('first\na');
       });
 
+      it('merges into the value parse gives, an undefined one included', () => {
+        editor.write(file('empty.txt'), '');
+        const list = new MergeEditor<string[] | undefined, unknown, Change>(editor, {
+          parse: ({ contents }) => (contents.length > 0 ? contents.toString().split('\n') : undefined),
+          stringify: value => value!.join('\n'),
+          mergeValue: (current = [], { add = [] }) => [...current, ...add],
+        });
+        list.merge(file('empty.txt'), { add: ['a'] });
+        expect(editor.read(file('empty.txt'))).toBe('a');
+      });
+
+      it('merges with the merge editor of a format editor', () => {
+        const files = createFormatEditor(editor.store, { mergeEditors: { '*.txt': { ...lines, empty: () => [] } } });
+        files.merge(file('list.txt'), { add: ['a', 'b'] });
+        files.merge(file('list.txt'), { remove: ['a'] });
+        expect(files.read(file('list.txt'))).toBe('b');
+        expect(files.parse(file('list.txt'))).toEqual(['b']);
+        expect(files.parse(file('missing.txt'))).toBeUndefined();
+      });
+
       it('throws for a missing file without empty', () => {
         expect(() => new MergeEditor(editor, lines).merge(file('missing.txt'), { add: ['a'] })).toThrow(
           `merge() of ${file('missing.txt')}, which doesn't exist, needs a format with \`empty\``,
