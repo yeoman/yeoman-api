@@ -1,5 +1,6 @@
 import assert from 'node:assert';
 import { describe, it } from 'expect-node';
+import { ENTRYPOINT_GENERATOR_NAME, namespaceFromPackageName, toNamespace } from '../src/index.ts';
 import { YeomanNamespace, hasGenerator, isNamespaceObject, requireNamespace } from '../src/namespace/index.ts';
 
 const fields = [
@@ -38,6 +39,102 @@ describe('Namespace', () => {
     it('returns false for plain objects', () => {
       assert.equal(isNamespaceObject({}), false);
     });
+
+    it('returns false for undefined and null', () => {
+      for (const value of [undefined, null]) {
+        assert.equal(isNamespaceObject(value), false);
+      }
+    });
+
+    it('returns false for objects without constructor', () => {
+      assert.equal(isNamespaceObject(Object.create(null)), false);
+    });
+
+    it('returns false for strings', () => {
+      assert.equal(isNamespaceObject('foo-bar'), false);
+    });
+  });
+
+  describe('ENTRYPOINT_GENERATOR_NAME', () => {
+    it('is the app generator', () => {
+      assert.equal(ENTRYPOINT_GENERATOR_NAME, 'app');
+    });
+  });
+
+  describe('#toNamespace()', () => {
+    it('returns the same object when a YeomanNamespace is passed', () => {
+      const namespace = requireNamespace('foo-bar:app');
+      assert.strictEqual(toNamespace(namespace), namespace);
+    });
+
+    it('parses a string', () => {
+      const parsed = toNamespace('@scope/foo-bar:app');
+      assert.ok(isNamespaceObject(parsed));
+      assert.equal(parsed.complete, '@scope/foo-bar:app');
+    });
+
+    it('throws a TypeError when the value is not a string', () => {
+      assert.throws(() => toNamespace(1 as unknown as string), new TypeError('Must be a string'));
+    });
+
+    for (const [description, namespace] of [
+      ['a scope without package name', '@scope'],
+      ['an invalid scope', '@Scope/foo-bar'],
+      ['an empty scope', '@/foo-bar'],
+      ['an invalid package name', 'Foo-bar'],
+      ['an empty generator', 'foo-bar:'],
+      ['an invalid generator', 'foo-bar:App'],
+      ['an empty sub generator', 'foo-bar:app:'],
+      ['an invalid semver', 'foo-bar@1.0.0_beta'],
+      ['an invalid instanceId', 'foo-bar#Foo'],
+      ['an empty instanceId', 'foo-bar#'],
+      ['a semver closed after the instanceId', 'foo-bar@1.0.0#1@'],
+      ['an invalid method', 'foo-bar+up-date'],
+      ['an empty method in the middle of the list', 'foo-bar+update++done'],
+      ['content after a closed semver', 'foo-bar@1.0.0@foo'],
+      ['content after the optional flag', 'foo-bar#1?foo'],
+      ['a repeated optional flag', 'foo-bar??'],
+    ] as const) {
+      it(`returns undefined for ${description}`, () => {
+        assert.strictEqual(toNamespace(namespace), undefined);
+      });
+    }
+  });
+
+  describe('#namespaceFromPackageName()', () => {
+    it('returns the namespace of a generator package', () => {
+      const namespace = namespaceFromPackageName('generator-foo-bar');
+      assert.equal(namespace.unscoped, 'foo-bar');
+      assert.equal(namespace.namespace, 'foo-bar');
+      assert.equal(namespace.generatorHint, 'generator-foo-bar');
+    });
+
+    it('returns the namespace of a scoped generator package', () => {
+      const namespace = namespaceFromPackageName('@scope/generator-foo-bar');
+      assert.equal(namespace.scope, '@scope');
+      assert.equal(namespace.unscoped, 'foo-bar');
+      assert.equal(namespace.namespace, '@scope/foo-bar');
+      assert.equal(namespace.generatorHint, '@scope/generator-foo-bar');
+    });
+
+    it('removes the generator- prefix only', () => {
+      assert.equal(namespaceFromPackageName('generator-generator-foo').unscoped, 'generator-foo');
+    });
+
+    it('throws when the package name does not start with generator-', () => {
+      assert.throws(() => namespaceFromPackageName('foo-bar'), new Error('foo-bar is not a valid generator package name'));
+    });
+
+    it('throws when the scope starts with generator- but the package name does not', () => {
+      assert.throws(
+        () => namespaceFromPackageName('@generator-scope/foo-bar'),
+        new Error('@generator-scope/foo-bar is not a valid generator package name'),
+      );
+    });
+
+    it('throws when the package name cannot be parsed', () => {
+      assert.throws(() => namespaceFromPackageName('Generator-Foo'), new Error('Generator-Foo is not a valid generator package name'));
+    });
   });
 
   describe('#hasGenerator()', () => {
@@ -54,7 +151,93 @@ describe('Namespace', () => {
     it('throws error if namespace is invalid', () => {
       assert.throws(() => {
         requireNamespace('foo-bar').namespace = '.';
-      });
+      }, new Error('Error parsing namespace .'));
+    });
+
+    it('replaces the scope, the package name and the generator', () => {
+      const namespace = requireNamespace('foo-bar');
+      namespace.namespace = '@scope/other:app';
+      assert.equal(namespace.scope, '@scope');
+      assert.equal(namespace.unscoped, 'other');
+      assert.equal(namespace.generator, 'app');
+      assert.equal(namespace.namespace, '@scope/other:app');
+    });
+
+    it('replaces the instanceId and the flags', () => {
+      const namespace = requireNamespace('foo-bar:app#1');
+      namespace.namespace = 'other:client#2?';
+      assert.equal(namespace.instanceId, '2');
+      assert.equal(namespace.flags, '?');
+      assert.equal(namespace.complete, 'other:client#2?');
+    });
+
+    it('keeps the parts the new namespace does not have', () => {
+      const namespace = requireNamespace('@scope/foo-bar:app#1?');
+      namespace.namespace = 'other';
+      assert.equal(namespace.scope, '@scope');
+      assert.equal(namespace.unscoped, 'other');
+      assert.equal(namespace.generator, 'app');
+      assert.equal(namespace.instanceId, '1');
+      assert.equal(namespace.flags, '?');
+      assert.equal(namespace.complete, '@scope/other:app#1?');
+    });
+  });
+
+  describe('#unscopedNamespace', () => {
+    it('returns the package name without the scope', () => {
+      assert.equal(requireNamespace('@scope/foo-bar').unscopedNamespace, 'foo-bar');
+    });
+
+    it('returns the package name and the generator without the scope', () => {
+      assert.equal(requireNamespace('@scope/foo-bar:app#1').unscopedNamespace, 'foo-bar:app');
+    });
+  });
+
+  describe('#toString()', () => {
+    it('returns the complete namespace', () => {
+      const namespace = requireNamespace('@scope/foo-bar:app@^1.0.0@#1+update?');
+      assert.equal(namespace.toString(), '@scope/foo-bar:app@^1.0.0@#1+update?');
+      assert.equal(`${namespace}`, namespace.complete);
+    });
+  });
+
+  describe('#complete', () => {
+    it('ignores an empty method list', () => {
+      const namespace = requireNamespace('foo-bar:app+update');
+      namespace.methods = [];
+      assert.equal(namespace.complete, 'foo-bar:app');
+    });
+  });
+
+  describe('#with()', () => {
+    it('returns a new namespace with the new values', () => {
+      const namespace = requireNamespace('@scope/foo-bar:app#1');
+      const changed = namespace.with({ generator: 'client', instanceId: '2', semver: '^1.0.0' });
+      assert.notStrictEqual(changed, namespace);
+      assert.ok(isNamespaceObject(changed));
+      assert.equal(changed.complete, '@scope/foo-bar:client@^1.0.0@#2');
+      assert.equal(namespace.complete, '@scope/foo-bar:app#1');
+    });
+
+    it('keeps the values that are not replaced', () => {
+      const changed = requireNamespace('@scope/foo-bar:app@^1.0.0@#1?').with({ unscoped: 'other' });
+      assert.equal(changed.scope, '@scope');
+      assert.equal(changed.generator, 'app');
+      assert.equal(changed.semver, '^1.0.0');
+      assert.equal(changed.instanceId, '1');
+      assert.equal(changed.flags, '?');
+      assert.equal((changed as YeomanNamespace & { optional?: boolean }).optional, true);
+    });
+
+    it('sets the methods from the method list', () => {
+      assert.deepStrictEqual(requireNamespace('foo-bar').with({ method: 'update+done' }).methods, ['update', 'done']);
+    });
+
+    it('does not set optional for an unknown flag', () => {
+      const changed = requireNamespace('foo-bar?').with({ flags: '!' });
+      assert.equal(changed.flags, '!');
+      assert.equal('optional' in changed, false);
+      assert.equal(changed.complete, 'foo-bar!');
     });
   });
 
@@ -66,6 +249,23 @@ describe('Namespace', () => {
     it('returns namespace when package name is not allowed and namespace has generator', () => {
       const parsed = requireNamespace('foo-bar:app', { allowPackageOnlyNamespace: false });
       assert.equal(parsed.generator, 'app');
+    });
+
+    it('throws with the namespace in the message when it is invalid', () => {
+      assert.throws(() => requireNamespace('foo-bar:'), new Error('Error parsing namespace foo-bar:'));
+    });
+
+    it('returns the same object when a YeomanNamespace is passed', () => {
+      const namespace = requireNamespace('foo-bar:app');
+      assert.strictEqual(requireNamespace(namespace), namespace);
+      assert.strictEqual(requireNamespace(namespace, { allowPackageOnlyNamespace: false }), namespace);
+    });
+
+    it('throws when a YeomanNamespace without generator is passed and package name is not allowed', () => {
+      assert.throws(
+        () => requireNamespace(requireNamespace('foo-bar'), { allowPackageOnlyNamespace: false }),
+        new Error('Namespace foo-bar does not contain a generator'),
+      );
     });
 
     it('returns namespace', () => {
@@ -425,6 +625,42 @@ describe('Namespace', () => {
           id: 'foo-bar',
           packageNamespace: 'foo-bar',
           methods: ['UPDATE', 'done'],
+        }),
+      );
+    });
+
+    it('accepts a trailing + in the method list', () => {
+      const parsed = requireNamespace('foo-bar+update+');
+      assert.ok(
+        equalsNamespace(parsed, {
+          complete: 'foo-bar+update+',
+          generatorHint: 'generator-foo-bar',
+          versionedHint: 'generator-foo-bar',
+          namespace: 'foo-bar',
+          unscoped: 'foo-bar',
+          id: 'foo-bar',
+          packageNamespace: 'foo-bar',
+          methods: ['update', ''],
+        }),
+      );
+    });
+
+    it('returns semver, instanceId, methods and optional flag', () => {
+      const parsed = requireNamespace('foo-bar@^1.0.0@#1+update?');
+      assert.ok(
+        equalsNamespace(parsed, {
+          complete: 'foo-bar@^1.0.0@#1+update?',
+          generatorHint: 'generator-foo-bar',
+          versionedHint: 'generator-foo-bar@"^1.0.0"',
+          namespace: 'foo-bar',
+          unscoped: 'foo-bar',
+          id: 'foo-bar#1',
+          instanceId: '1',
+          packageNamespace: 'foo-bar',
+          semver: '^1.0.0',
+          methods: ['update'],
+          flags: '?',
+          optional: true,
         }),
       );
     });

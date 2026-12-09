@@ -1,9 +1,15 @@
 import assert from 'node:assert';
+import { Buffer } from 'node:buffer';
+import path from 'node:path';
 import { Readable } from 'node:stream';
+import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, exnode, expect, it } from 'expect-node';
 import { passthrough, pipeline } from '@yeoman/transform';
 import { TestAdapter } from '@yeoman/adapter/testing';
 import { type ConflicterFile, createConflicterTransform } from '../src/conflicter.ts';
+import { forceFileTransform, forceYoFiles } from '../src/transform.ts';
+
+const fixturesFolder = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 
 describe('Transform stream', () => {
   let unmodifiedFile: ConflicterFile;
@@ -99,6 +105,102 @@ describe('Transform stream', () => {
       assert.equal(conflicterSkippedFile.state, undefined);
       assert.equal(conflicterSkippedFile.isNew, undefined);
       assert.equal(conflicterSkippedFile.stateCleared, 'modified');
+    });
+  });
+
+  describe('Conflicter.createTransform() with the .yo-resolve file of the cwd', () => {
+    const cwd = path.join(fixturesFolder, 'missing-folder');
+    let forwarded: ConflicterFile[];
+
+    const run = async (files: ConflicterFile[], yoResolveFileName?: string) => {
+      forwarded = [];
+      await pipeline(
+        Readable.from(files),
+        createConflicterTransform(new TestAdapter(), { cwd, yoResolveFileName }),
+        passthrough((file: ConflicterFile) => {
+          forwarded.push(file);
+        }),
+      );
+    };
+
+    it('should forward the .yo-resolve file at the end', async () => {
+      const yoResolve: ConflicterFile = { state: 'modified', path: path.join(cwd, '.yo-resolve'), conflicter: 'force', contents: null };
+      const other: ConflicterFile = { state: 'modified', path: path.join(cwd, 'other'), conflicter: 'force', contents: null };
+
+      await run([yoResolve, other]);
+
+      assert.deepStrictEqual(forwarded, [other, yoResolve]);
+      assert.equal(yoResolve.contents, null);
+      assert.equal(yoResolve.state, 'modified');
+    });
+
+    it('should append the ignored files to the .yo-resolve file', async () => {
+      const yoResolve: ConflicterFile = {
+        state: 'modified',
+        path: path.join(cwd, '.yo-resolve'),
+        conflicter: 'force',
+        contents: Buffer.from('existing skip\n'),
+      };
+      const ignored: ConflicterFile = { state: 'modified', path: path.join(cwd, 'sub', 'ignored'), conflicter: 'ignore', contents: null };
+
+      await run([ignored, yoResolve]);
+
+      assert.deepStrictEqual(forwarded, [ignored, yoResolve]);
+      assert.equal(yoResolve.contents?.toString(), `existing skip\n${path.join('sub', 'ignored')} skip\n`);
+      assert.equal(ignored.state, undefined);
+    });
+
+    it('should use the custom name of the .yo-resolve file', async () => {
+      const defaultYoResolve: ConflicterFile = { state: 'modified', path: path.join(cwd, '.yo-resolve'), contents: null };
+      const customYoResolve: ConflicterFile = { path: path.join(cwd, '.custom-resolve'), conflicter: 'force', contents: null };
+      const ignored: ConflicterFile = { state: 'modified', path: path.join(cwd, 'ignored'), conflicter: 'ignore', contents: null };
+
+      await run([customYoResolve, defaultYoResolve, ignored], '.custom-resolve');
+
+      assert.deepStrictEqual(forwarded, [defaultYoResolve, ignored, customYoResolve]);
+      assert.equal(customYoResolve.contents?.toString(), 'ignored skip\n');
+      assert.equal(customYoResolve.state, 'modified');
+      assert.equal(defaultYoResolve.contents, null);
+    });
+  });
+
+  describe('forceFileTransform()', () => {
+    it('should force the pending files matching the pattern', async () => {
+      const matching: ConflicterFile = { state: 'modified', path: 'folder/foo.js', contents: null };
+      const deleted: ConflicterFile = { state: 'deleted', path: path.join(fixturesFolder, 'conflicter', 'foo.js'), contents: null };
+      const newDeleted: ConflicterFile = { state: 'deleted', path: path.join(fixturesFolder, 'missing', 'foo.js'), contents: null };
+      const notPending: ConflicterFile = { path: 'not-pending/foo.js', contents: null };
+      const notMatching: ConflicterFile = { state: 'modified', path: 'folder/other.js', conflicter: 'skip', contents: null };
+
+      await pipeline(
+        Readable.from([matching, deleted, newDeleted, notPending, notMatching]),
+        forceFileTransform('**/foo.js'),
+        passthrough(),
+      );
+
+      assert.equal(matching.conflicter, 'force');
+      assert.equal(deleted.conflicter, 'force');
+      assert.equal(newDeleted.conflicter, undefined);
+      assert.equal(notPending.conflicter, undefined);
+      assert.equal(notMatching.conflicter, 'skip');
+    });
+  });
+
+  describe('forceYoFiles()', () => {
+    it('should force the pending yeoman files only', async () => {
+      const nestedYoRcFile: ConflicterFile = { state: 'modified', path: 'folder/sub/.yo-rc.json', contents: null };
+      const notPendingYoRcFile: ConflicterFile = { path: 'not-pending/.yo-rc.json', contents: null };
+
+      await pipeline(Readable.from([...files, nestedYoRcFile, notPendingYoRcFile]), forceYoFiles(), passthrough());
+
+      assert.equal(yoRcFile.conflicter, 'force');
+      assert.equal(yoRcGlobalFile.conflicter, 'force');
+      assert.equal(yoResolveFile.conflicter, 'force');
+      assert.equal(nestedYoRcFile.conflicter, 'force');
+      assert.equal(notPendingYoRcFile.conflicter, undefined);
+      assert.equal(modifiedFile.conflicter, undefined);
+      assert.equal(newFile.conflicter, undefined);
+      assert.equal(conflicterSkippedFile.conflicter, 'skip');
     });
   });
 });

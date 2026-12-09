@@ -284,9 +284,9 @@ export class YeomanNamespace<GeneratorPropertyType extends string | undefined = 
     return this.complete;
   }
 
-  private _semverAddition(post?: string) {
+  private _semverAddition(post: string) {
     if (!this.semver) {
-      return post ?? '';
+      return post;
     }
 
     if (post) {
@@ -298,7 +298,7 @@ export class YeomanNamespace<GeneratorPropertyType extends string | undefined = 
 
   private _update<T extends YeomanNamespace<GeneratorPropertyType>>(parsed: T) {
     this.scope = parsed.scope ?? this.scope;
-    this.unscoped = parsed.unscoped ?? this.unscoped;
+    this.unscoped = parsed.unscoped;
     this.generator = parsed.generator ?? this.generator;
     this.instanceId = parsed.instanceId ?? this.instanceId;
     this.command = parsed.command ?? this.command;

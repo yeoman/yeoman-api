@@ -1,0 +1,3 @@
+# statuses for the custom file name
+!keep-* force
+custom-to-skip # defaults to skip
