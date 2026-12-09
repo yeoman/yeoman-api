@@ -49,7 +49,7 @@ version rather than whatever is globally installed.
 | `workspaces/transform`     | `@yeoman/transform`     | `tsc` | `exnode --coverage --forbid-only` |
 | `workspaces/types`         | `@yeoman/types`         | `tsc` | none — declarations only          |
 | `workspaces/eslint`        | `@yeoman/eslint`        | none  | none — config only                |
-| `workspaces/storage`        | `@yeoman/storage`       | `tsc` | `exnode --coverage --forbid-only` |
+| `workspaces/storage`       | `@yeoman/storage`       | `tsc` | `exnode --coverage --forbid-only` |
 
 Workspaces with tests also run `tsc -p tsconfig.test.json` as their own `pretest`, so a type error in a test
 file fails before the suite runs.

@@ -2,8 +2,8 @@ import path from 'node:path';
 import { Duplex } from 'node:stream';
 import { create as createMemFs } from 'mem-fs';
 import { type MemFsEditor, create as createEditor } from 'mem-fs-editor';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { type StorageFormat, createStorage } from '../src/index.js';
+import { beforeEach, describe, expect, it } from 'expect-node';
+import { type StorageFormat, createStorage } from '../src/index.ts';
 
 const json: StorageFormat<Record<string, any>> = {
   parse: text => JSON.parse(text) as Record<string, any>,

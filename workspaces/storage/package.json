@@ -19,7 +19,7 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "default": "./dist/index.js"
     }
   },
   "main": "./dist/index.js",
@@ -35,7 +35,7 @@
     "precommit": "lint-staged",
     "prepare": "npm run build",
     "pretest": "tsc -p tsconfig.test.json",
-    "test": "vitest run --coverage"
+    "test": "exnode --coverage --forbid-only"
   },
   "devDependencies": {
     "@types/node": "^22.19.17",

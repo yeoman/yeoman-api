@@ -69,11 +69,15 @@ class Core<T extends object> {
   private batchDepth = 0;
   dirty = false;
 
-  constructor(
-    private readonly editor: StorageEditor,
-    readonly path: string,
-    private readonly format: StorageFormat<T>,
-  ) {}
+  private readonly editor: StorageEditor;
+  readonly path: string;
+  private readonly format: StorageFormat<T>;
+
+  constructor(editor: StorageEditor, path: string, format: StorageFormat<T>) {
+    this.editor = editor;
+    this.path = path;
+    this.format = format;
+  }
 
   private get fileContents(): Buffer | null {
     return this.editor.store.get(this.path).contents;
@@ -181,13 +185,15 @@ const describePath = (filepath: string, valuePath: StoragePath) =>
   valuePath.length === 0 ? filepath : `${filepath}#${valuePath.map(String).join('.')}`;
 
 class StorageImpl<T extends object> implements Storage<T> {
+  private readonly core: Core<any>;
+  private readonly basePath: StoragePath;
+  private readonly manual: boolean;
   private readonly rootNode: ProxyNode;
 
-  constructor(
-    private readonly core: Core<any>,
-    private readonly basePath: StoragePath,
-    private readonly manual: boolean,
-  ) {
+  constructor(core: Core<any>, basePath: StoragePath, manual: boolean) {
+    this.core = core;
+    this.basePath = basePath;
+    this.manual = manual;
     this.rootNode = this.createNode(basePath);
   }
 
