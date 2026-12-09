@@ -153,6 +153,45 @@ describe('format editors', () => {
       expect(editor.read(file('a.properties'))).toBe('a=1\nb=2');
     });
 
+    describe('with mergeValue', () => {
+      /** A list of lines: the value merged is the lines to add and to remove, not a part of the list. */
+      type Change = { add?: string[]; remove?: string[] };
+      const lines: MergeFormat<string[], { separator?: string }, Change> = {
+        parse: ({ contents }) => contents.toString().split('\n'),
+        stringify: (value, options) => value.join(options?.separator ?? '\n'),
+        mergeValue: (current, { add = [], remove = [] }) => [...current.filter(line => !remove.includes(line)), ...add],
+      };
+
+      it('merges into the value of the file with it', () => {
+        editor.write(file('a.txt'), 'a\nb');
+        const list = new MergeEditor(editor, lines);
+        list.merge(file('a.txt'), { add: ['c'], remove: ['a'] });
+        list.merge(file('a.txt'), { add: ['d'] }, { separator: ',' });
+        expect(editor.read(file('a.txt'))).toBe('b,c,d');
+      });
+
+      it('merges into the empty value for a missing file', () => {
+        new MergeEditor(editor, { ...lines, empty: () => ['first'] }).merge(file('missing.txt'), { add: ['a'] });
+        expect(editor.read(file('missing.txt'))).toBe('first\na');
+      });
+
+      it('throws for a missing file without empty', () => {
+        expect(() => new MergeEditor(editor, lines).merge(file('missing.txt'), { add: ['a'] })).toThrow(
+          `merge() of ${file('missing.txt')}, which doesn't exist, needs a format with \`empty\``,
+        );
+      });
+    });
+
+    it('merges deeply into the empty value for a missing file', () => {
+      const json = new MergeEditor<Record<string, unknown>>(editor, {
+        parse: ({ contents }) => JSON.parse(contents.toString()) as Record<string, unknown>,
+        stringify: value => JSON.stringify(value),
+        empty: () => ({ version: 1, a: { b: 1 } }),
+      });
+      json.merge(file('missing.json'), { a: { c: 2 } });
+      expect(editor.read(file('missing.json'))).toBe('{"version":1,"a":{"b":1,"c":2}}');
+    });
+
     it('throws without merge, or parse and stringify', () => {
       expect(() => new MergeEditor(editor, { parse: () => ({}) }).merge('a', {})).toThrow(
         'merge() needs a format with `merge`, or `parse` and `stringify`',
