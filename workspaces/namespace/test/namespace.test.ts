@@ -246,6 +246,25 @@ describe('Namespace', () => {
       assert.deepStrictEqual(requireNamespace('foo-bar').with({ method: 'update+done' }).methods, ['update', 'done']);
     });
 
+    it('keeps the methods that are not replaced', () => {
+      const namespace = requireNamespace('foo-bar#1+update+done?');
+      const changed = namespace.with({});
+      assert.deepStrictEqual(changed.methods, ['update', 'done']);
+      assert.equal(changed.complete, 'foo-bar#1+update+done?');
+      assert.notStrictEqual(changed.methods, namespace.methods);
+      assert.equal(namespace.with({ generator: 'app' }).complete, 'foo-bar:app#1+update+done?');
+    });
+
+    it('replaces the methods that are kept otherwise', () => {
+      assert.deepStrictEqual(requireNamespace('foo-bar+update').with({ method: 'done' }).methods, ['done']);
+    });
+
+    it('keeps the original string, unless it is replaced', () => {
+      const namespace = requireNamespace('foo-bar+update');
+      assert.equal(namespace.with({ generator: 'app' })._original, 'foo-bar+update');
+      assert.equal(namespace.with({ complete: 'other' })._original, 'other');
+    });
+
     it('does not set optional for an unknown flag', () => {
       const changed = requireNamespace('foo-bar?').with({ flags: '!' });
       assert.equal(changed.flags, '!');

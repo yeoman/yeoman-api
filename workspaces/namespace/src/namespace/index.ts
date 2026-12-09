@@ -276,6 +276,8 @@ export class YeomanNamespace<GeneratorPropertyType extends string | undefined = 
   with(newValues: Partial<ParsedNamespace>) {
     return new YeomanNamespace({
       ...this,
+      complete: this._original,
+      method: this.methods?.join('+'),
       ...newValues,
     } as any);
   }
