@@ -1,9 +1,9 @@
 import assert from 'node:assert';
 import { Readable } from 'node:stream';
-import { beforeEach, describe, expect, it, vitest } from 'vitest';
+import { beforeEach, describe, exnode, expect, it } from 'expect-node';
 import { passthrough, pipeline } from '@yeoman/transform';
 import { TestAdapter } from '@yeoman/adapter/testing';
-import { type ConflicterFile, createConflicterTransform } from '../src/conflicter.js';
+import { type ConflicterFile, createConflicterTransform } from '../src/conflicter.ts';
 
 describe('Transform stream', () => {
   let unmodifiedFile: ConflicterFile;
@@ -55,8 +55,8 @@ describe('Transform stream', () => {
       conflicterIgnoreFile,
     ];
 
-    spyTransformPre = vitest.fn();
-    spyTransformPost = vitest.fn();
+    spyTransformPre = exnode.fn();
+    spyTransformPost = exnode.fn();
 
     stream = Readable.from(files);
   });

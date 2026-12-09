@@ -1,8 +1,8 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { isBinary } from '../src/index.js';
+import { afterAll, beforeAll, describe, expect, it } from 'expect-node';
+import { isBinary } from '../src/index.ts';
 
 describe('isBinary', () => {
   let folder: string;

@@ -1,6 +1,6 @@
 import assert from 'node:assert';
-import { beforeEach, describe, expect, it, vitest } from 'vitest';
-import { type File, filePipeline, filterPattern, passthrough, transformContents } from '../src/transform.js';
+import { beforeEach, describe, exnode, expect, it } from 'expect-node';
+import { type File, filePipeline, filterPattern, passthrough, transformContents } from '../src/transform.ts';
 
 type TestFile = File & {
   state?: 'modified' | 'deleted';
@@ -42,8 +42,8 @@ describe('Transform stream', () => {
 
     files = [yoRcFile, yoRcGlobalFile, yoResolveFile, unmodifiedFile, newFile, modifiedFile, newDeletedFile, conflicterSkippedFile];
 
-    spyTransformPre = vitest.fn();
-    spyTransformPost = vitest.fn();
+    spyTransformPre = exnode.fn();
+    spyTransformPost = exnode.fn();
 
     stream = passthrough();
     for (const file of files) {
@@ -73,8 +73,8 @@ describe('Transform stream', () => {
       });
 
       it('should spy files that matches the pattern and pass all files through', () => {
-        expect(spyTransformPre).toBeCalledTimes(files.length);
-        expect(spyTransformPost).toBeCalledTimes(files.length);
+        expect(spyTransformPre).toHaveBeenCalledTimes(files.length);
+        expect(spyTransformPost).toHaveBeenCalledTimes(files.length);
         expect(spyTransformPost).toHaveBeenNthCalledWith(
           1,
           expect.objectContaining({ path: expect.stringMatching('.yo-*'), conflicter: 'force' }),
@@ -108,8 +108,8 @@ describe('Transform stream', () => {
       });
 
       it('should spy files that matches the pattern and pass all files through', () => {
-        expect(spyTransformPre).toBeCalledTimes(files.length);
-        expect(spyTransformPost).toBeCalledTimes(files.length);
+        expect(spyTransformPre).toHaveBeenCalledTimes(files.length);
+        expect(spyTransformPost).toHaveBeenCalledTimes(files.length);
         expect(spyTransformPost).toHaveBeenNthCalledWith(
           1,
           expect.objectContaining({ path: expect.stringMatching('.yo-rc.json'), conflicter: 'force' }),
@@ -138,8 +138,8 @@ describe('Transform stream', () => {
       });
 
       it('should edit selected files contents', () => {
-        expect(spyTransformPre).toBeCalledTimes(files.length);
-        expect(spyTransformPost).toBeCalledTimes(files.length);
+        expect(spyTransformPre).toHaveBeenCalledTimes(files.length);
+        expect(spyTransformPost).toHaveBeenCalledTimes(files.length);
         expect(spyTransformPost).toHaveBeenNthCalledWith(
           1,
           expect.objectContaining({ path: expect.stringMatching('.yo-*'), contents: Buffer.from('foo') }),
@@ -168,8 +168,8 @@ describe('Transform stream', () => {
       });
 
       it('should spy files that matches the pattern and pass all files through', () => {
-        expect(spyTransformPre).toBeCalledTimes(files.length);
-        expect(spyTransformPost).toBeCalledTimes(files.length);
+        expect(spyTransformPre).toHaveBeenCalledTimes(files.length);
+        expect(spyTransformPost).toHaveBeenCalledTimes(files.length);
         expect(spyTransformPost).toHaveBeenNthCalledWith(
           1,
           expect.objectContaining({ path: expect.stringMatching('.yo-rc.json'), contents: Buffer.from('foo') }),
@@ -191,8 +191,8 @@ describe('Transform stream', () => {
     });
 
     it('should pass filtered files through', () => {
-      expect(spyTransformPre).toBeCalledTimes(files.length);
-      expect(spyTransformPost).toBeCalledTimes(3);
+      expect(spyTransformPre).toHaveBeenCalledTimes(files.length);
+      expect(spyTransformPost).toHaveBeenCalledTimes(3);
       expect(spyTransformPost).toHaveBeenCalledWith(expect.objectContaining({ path: expect.stringMatching('.yo-rc.json') }));
       expect(spyTransformPost).toHaveBeenCalledWith(expect.objectContaining({ path: expect.stringMatching('.yo-resolve') }));
       expect(spyTransformPost).toHaveBeenCalledWith(expect.objectContaining({ path: expect.stringMatching('.yo-rc-global.json') }));
@@ -207,7 +207,7 @@ describe('Transform stream', () => {
             throw new Error('foo error');
           }),
         ]),
-      ).rejects.toThrowError('foo error');
+      ).rejects.toThrow('foo error');
     });
   });
 });

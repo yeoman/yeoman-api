@@ -1,8 +1,8 @@
 import assert from 'node:assert';
 import path, { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, it } from 'vitest';
-import { YoResolve } from '../src/yo-resolve.js';
+import { describe, it } from 'expect-node';
+import { YoResolve } from '../src/yo-resolve.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);

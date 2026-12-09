@@ -1,6 +1,6 @@
 import assert from 'node:assert';
-import { describe, it } from 'vitest';
-import { YeomanNamespace, hasGenerator, isNamespaceObject, requireNamespace } from '../src/namespace/index.js';
+import { describe, it } from 'expect-node';
+import { YeomanNamespace, hasGenerator, isNamespaceObject, requireNamespace } from '../src/namespace/index.ts';
 
 const fields = [
   'complete',

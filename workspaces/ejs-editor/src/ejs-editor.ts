@@ -1,7 +1,7 @@
 import { isBinary } from '@yeoman/file-util';
 import { type FormatEditorBase, type FormatFile, type FormatResult, RenderEditor, type RenderFormat } from '@yeoman/format-editor';
 import ejs from 'ejs';
-import { type CompiledTemplateOptions, isCompiledTemplate, renderCompiledTemplate } from './compiled-template.js';
+import { type CompiledTemplateOptions, isCompiledTemplate, renderCompiledTemplate } from './compiled-template.ts';
 
 export type EjsData = Record<string, any>;
 

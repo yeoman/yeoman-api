@@ -5,4 +5,4 @@ export {
   requireNamespace,
   toNamespace,
   YeomanNamespace,
-} from './namespace/index.js';
+} from './namespace/index.ts';

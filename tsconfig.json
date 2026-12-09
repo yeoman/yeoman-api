@@ -9,6 +9,12 @@
     /* Modules */
     "module": "node16" /* Specify what module code is generated. */,
     "rootDir": "" /* Specify the root folder within your source files. */,
+    /* The sources import each other as `.ts`, which node runs as they are, and tsc emits as `.js`. */
+    "rewriteRelativeImportExtensions": true,
+    /* Only the syntax node strips: no enum, namespace or parameter property. */
+    "erasableSyntaxOnly": true,
+    /* A type is imported as a type: node does not remove the import of one. */
+    "verbatimModuleSyntax": true,
 
     /* Emit */
     "outDir": "./dist" /* Specify an output folder for all emitted files. */,

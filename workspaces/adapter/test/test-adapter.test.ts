@@ -1,6 +1,6 @@
 import assert from 'node:assert';
-import { describe, expect, it } from 'vitest';
-import { TestAdapter } from '../src/testing/test-adapter.js';
+import { describe, expect, it } from 'expect-node';
+import { TestAdapter } from '../src/testing/test-adapter.ts';
 
 // The adapter does not support Node.js 20, which the other workspaces are tested on.
 const unsupportedNode = Number(process.versions.node.split('.')[0]) < 22;
@@ -57,7 +57,7 @@ describe.skipIf(unsupportedNode)('TestAdapter', () => {
     });
     it('optionally throws on missing answer', async () => {
       const adapter = new TestAdapter({ throwOnMissingAnswer: true });
-      await expect(adapter.prompt([{ name: 'respuesta', message: 'foo', type: 'input' }])).rejects.toThrowError(
+      await expect(adapter.prompt([{ name: 'respuesta', message: 'foo', type: 'input' }])).rejects.toThrow(
         'yeoman-test: question respuesta was asked but answer was not provided',
       );
     });

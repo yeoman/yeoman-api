@@ -2,7 +2,7 @@ import { transformFileField } from '@yeoman/transform';
 import { type FileTransform } from 'mem-fs';
 import { type MemFsEditorFile } from 'mem-fs-editor';
 import { isFilePending } from 'mem-fs-editor/state';
-import { type ConflicterFile } from './conflicter.js';
+import { type ConflicterFile } from './conflicter.ts';
 
 export const forceFileTransform = (pattern: string): FileTransform<MemFsEditorFile> =>
   transformFileField<'conflicter', ConflicterFile>('conflicter', 'force', { pattern, filter: isFilePending });

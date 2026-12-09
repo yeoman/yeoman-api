@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { create as createMemFs } from 'mem-fs';
 import { type MemFsEditor, create as createEditor } from 'mem-fs-editor';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'expect-node';
 import { createFormatEditor } from '@yeoman/format-editor';
 import {
   compileTemplate,
@@ -12,7 +12,7 @@ import {
   createEjsFormat,
   isCompiledTemplate,
   renderCompiledTemplate,
-} from '../src/index.js';
+} from '../src/index.ts';
 
 const compiledModule = (body: string) => `module.exports = function (locals, escapeFn, include) {\n${body}\n};\n`;
 

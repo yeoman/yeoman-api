@@ -1,2 +1,2 @@
-export * from './ejs-editor.js';
-export * from './compiled-template.js';
+export * from './ejs-editor.ts';
+export * from './compiled-template.ts';

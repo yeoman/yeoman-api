@@ -6,14 +6,14 @@ import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { transform } from '@yeoman/transform';
 import { Buffer } from 'node:buffer';
-import { beforeEach, describe, expect, it, vitest } from 'vitest';
+import { beforeEach, describe, exnode, expect, it } from 'expect-node';
 import slash from 'slash';
 import { QueuedAdapter } from '@yeoman/adapter';
 import { TestAdapter, defineConfig as defineTestAdapterConfig } from '@yeoman/adapter/testing';
-import { Conflicter, type ConflicterFile, type ConflicterStatus } from '../src/index.js';
+import { Conflicter, type ConflicterFile, type ConflicterStatus } from '../src/index.ts';
 
 defineTestAdapterConfig({
-  spyFactory: ({ returns }) => vitest.fn().mockReturnValue(returns),
+  spyFactory: ({ returns }) => exnode.fn().mockReturnValue(returns),
 });
 
 const __filename = fileURLToPath(import.meta.url);
@@ -37,10 +37,10 @@ describe('Conflicter', () => {
 
   beforeEach(() => {
     testAdapter = new TestAdapter();
-    separator = vitest.fn();
+    separator = exnode.fn();
     (testAdapter as any).separator = separator;
 
-    customizeActions = vitest.fn().mockImplementation(actions => actions);
+    customizeActions = exnode.fn().mockImplementation(actions => actions);
     conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }), { customizeActions });
   });
 
@@ -160,9 +160,7 @@ describe('Conflicter', () => {
     describe('with bail option', () => {
       it('abort on first conflict', async () => {
         const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }), { bail: true });
-        await expect(conflicter.checkForCollision(conflictingFile)).rejects.toThrowError(
-          /Process aborted by conflict: (.*)conflicter.test.ts/s,
-        );
+        await expect(conflicter.checkForCollision(conflictingFile)).rejects.toThrow(/Process aborted by conflict: (.*)conflicter.test.ts/s);
       });
 
       it('abort on first conflict with whitespace changes', async () => {
@@ -317,7 +315,7 @@ describe('Conflicter', () => {
         adapter: new TestAdapter({ mockedAnswers: { action: 'write' } }),
       });
       const conflicter = new Conflicter(queuedAdapter);
-      const spy = vitest.spyOn(queuedAdapter.actualAdapter, 'prompt');
+      const spy = exnode.spyOn(queuedAdapter.actualAdapter, 'prompt');
       await conflicter.checkForCollision({ path: __dirname, contents: null });
       await queuedAdapter.onIdle();
       const choices = (spy.mock.lastCall?.[0] as any[]) ?? [];
@@ -377,7 +375,7 @@ describe('Conflicter', () => {
     });
 
     it('prints diff if diff status is provided', async () => {
-      const printDiffSpy = vitest.spyOn(conflicter as any, '_printDiff');
+      const printDiffSpy = exnode.spyOn(conflicter as any, '_printDiff');
       await pipeline(
         Duplex.from([
           {

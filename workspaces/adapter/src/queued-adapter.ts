@@ -11,9 +11,9 @@ import type {
   PromptAnswers,
   PromptQuestions,
   QueuedAdapter as QueuedAdapterApi,
-} from '../types/index.js';
-import { TerminalAdapter, type TerminalAdapterOptions } from './adapter.js';
-import { abortWithSignal } from './signal.js';
+} from '../types/index.ts';
+import { TerminalAdapter, type TerminalAdapterOptions } from './adapter.ts';
+import { abortWithSignal } from './signal.ts';
 
 declare global {
   // The types of p-queue use the DOM AddEventListenerOptions, which @types/node does not declare globally.
@@ -62,7 +62,7 @@ export class QueuedAdapter implements QueuedAdapterApi {
    * It provides a CLI interaction
    *
    * @constructor
-   * @param {terminalAdapter}          [import('./adapter.js').default]
+   * @param {terminalAdapter}          [import('./adapter.ts').default]
    */
   constructor(options?: QueuedAdapterOptions) {
     const { adapter, queue, delta, ...adapterOptions } = options ?? {};

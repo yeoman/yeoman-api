@@ -1,1 +1,1 @@
-export * from './test-adapter.js';
+export * from './test-adapter.ts';

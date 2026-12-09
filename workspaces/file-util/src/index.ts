@@ -1,1 +1,1 @@
-export { isBinary } from './is-binary.js';
+export { isBinary } from './is-binary.ts';
