@@ -174,10 +174,12 @@ export class QueuedAdapter implements QueuedAdapterApi {
   async progress<ReturnType>(function_: ProgressCallback<ReturnType>, options?: ProgressOptions): Promise<ReturnType> {
     if (this.#queue.size > 0 || this.#queue.pending > 0 || options?.disabled || this.#ora?.isSpinning) {
       // Don't show progress if queue is not empty or already spinning.
-      return Promise.resolve(function_({ step() {} })).finally(() => {
+      return Promise.resolve(function_({ step() {} })).then(result => {
+        // The name is logged as done only when the callback succeeds.
         if (options?.name) {
           this.log.ok(options.name);
         }
+        return result;
       });
     }
 
@@ -195,11 +197,22 @@ export class QueuedAdapter implements QueuedAdapterApi {
       }
     };
 
-    return this.queue(() => function_({ step })).finally(() => {
-      if (spinner.isSpinning) {
-        spinner.suffixText = '';
-        spinner.succeed(options?.name);
-      }
-    });
+    return this.queue(() => function_({ step })).then(
+      result => {
+        if (spinner.isSpinning) {
+          spinner.suffixText = '';
+          spinner.succeed(options?.name);
+        }
+        return result;
+      },
+      (error: unknown) => {
+        // A failed callback stops the spinner without reporting a success.
+        if (spinner.isSpinning) {
+          spinner.suffixText = '';
+          spinner.stop();
+        }
+        throw error;
+      },
+    );
   }
 }

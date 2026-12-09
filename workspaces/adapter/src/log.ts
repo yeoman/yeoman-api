@@ -9,7 +9,6 @@ import type { ColoredMessage, DefaultLoggerCategories, Logger as LoggerApi } fro
 
 // Padding step
 const step = '  ';
-let padding = ' ';
 
 function pad(status: string) {
   const max = 'identical'.length;
@@ -60,6 +59,8 @@ export function createLogger<Loggers = any, LoggerCategories extends string | nu
   const stdout = parameters?.stdout ?? process.stdout;
   const stderr: NodeJS.WriteStream = parameters?.stderr ?? parameters?.stdout ?? process.stderr;
   const customConsole = parameters?.console ?? new Console(stdout, stderr);
+  // The padding of the statuses, of this logger only
+  let padding = ' ';
   // eslint-disable-next-line @typescript-eslint/ban-ts-comment
   // @ts-expect-error
   const colors: Record<LoggerCategories | DefaultLoggerCategories, ChalkInstance> = {
