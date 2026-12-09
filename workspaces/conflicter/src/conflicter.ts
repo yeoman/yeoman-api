@@ -265,13 +265,14 @@ export class Conflicter {
     }
 
     let modified: boolean;
-    let changes: ChangeObject<string>[];
+    // The diff gives no result when an option makes it give up (maxEditLength, timeout).
+    let changes: ChangeObject<string>[] | undefined;
     if (this.ignoreWhitespace) {
       changes = diffWords(diskContents.toString(), contents.toString(), this.diffOptions);
-      modified = changes.some(change => change.value?.trim() && (change.added || change.removed));
+      modified = changes ? changes.some(change => change.value?.trim() && (change.added || change.removed)) : true;
     } else {
       changes = diffLines(diskContents.toString(), contents.toString(), this.diffOptions);
-      modified = (changes && changes.length > 0 && (changes.length > 1 || changes[0].added || changes[0].removed)) ?? false;
+      modified = changes ? changes.length > 0 && (changes.length > 1 || changes[0].added || changes[0].removed) : true;
     }
 
     if (modified) {
@@ -513,7 +514,7 @@ export class Conflicter {
           name: 'content',
           type: 'editor',
           default: file.contents?.toString(),
-          postfix: `.${path.extname(file.path)}`,
+          postfix: path.extname(file.path),
           message: `Edit ${file.relativePath}`,
         },
       ]);
@@ -530,10 +531,11 @@ export class Conflicter {
     }
 
     if (!['skip', 'ignore'].includes(action)) {
-      this.adapter.log.info(`Unknown conflicater action: ${result.action}`);
+      adapter.log.info(`Unknown conflicter action: ${action}`);
     }
 
-    return action;
+    // An action that gives no status must not write the file.
+    return (action as ConflicterStatus | undefined) ?? 'skip';
   }
 
   createTransform({ yoResolveFileName }: ConflicterTransformOptions = {}): FileTransform<MemFsEditorFile> {

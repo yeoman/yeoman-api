@@ -438,7 +438,7 @@ describe('Conflicter', () => {
       assert.equal(directory.state, undefined);
     });
 
-    it('forwards a file when the custom action gives no status', async () => {
+    it('skips a file when the custom action gives no status', async () => {
       const testAdapter = new TestAdapter({ mockedAnswers: { action() {} } });
       const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }));
       const file: ConflicterFile = { ...conflictingFile, state: 'modified' };
@@ -453,9 +453,10 @@ describe('Conflicter', () => {
       );
 
       assert.deepStrictEqual(forwarded, [file]);
-      assert.equal(file.state, 'modified');
+      assert.equal(file.state, undefined);
       assert.ok(!('conflicter' in file));
-      expect(testAdapter.log.info).toHaveBeenCalledWith(expect.stringMatching(/^Unknown conflicater action: /));
+      expect(testAdapter.log.info).toHaveBeenCalledWith('Unknown conflicter action: undefined');
+      expect(testAdapter.log.skip).toHaveBeenCalledWith(path.join('test', 'conflicter.test.ts'));
     });
 
     it('should call customizeActions', async () => {
@@ -611,19 +612,35 @@ describe('Conflicter', () => {
       assert.equal(ignoreCaseFile.changesDetected, undefined);
     });
 
-    it('treats the file as identical when diffOptions makes the diff give no result', async () => {
+    for (const ignoreWhitespace of [false, true]) {
+      it(`detects a conflict when diffOptions makes the diff give no result (ignoreWhitespace: ${ignoreWhitespace})`, async () => {
+        const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }), {
+          dryRun: true,
+          ignoreWhitespace,
+          // An abortable option is not accepted by the types, the diff returns undefined with it.
+          diffOptions: { maxEditLength: 1 } as any,
+        });
+        const file = await conflicter.checkForCollision({
+          path: path.join(__dirname, 'fixtures/conflicter/foo.js'),
+          contents: Buffer.from('one\ntwo\nthree\nfour\n'),
+        });
+
+        assert.equal(file.changesDetected, true);
+        assert.equal(file.conflicter, 'skip');
+        assert.equal(file.conflicterChanges, undefined);
+      });
+    }
+
+    it('keeps an identical file as identical with a diffOptions that can make the diff give no result', async () => {
+      const filePath = path.join(__dirname, 'fixtures/conflicter/foo.js');
       const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }), {
         regenerate: true,
-        // An abortable option is not accepted by the types, the diff returns undefined with it.
         diffOptions: { maxEditLength: 1 } as any,
       });
-      const file = await conflicter.checkForCollision({
-        path: path.join(__dirname, 'fixtures/conflicter/foo.js'),
-        contents: Buffer.from('one\ntwo\nthree\nfour\n'),
-      });
+      const file = await conflicter.checkForCollision({ path: filePath, contents: fs.readFileSync(filePath) });
 
       assert.equal(file.conflicter, 'identical');
-      assert.equal(file.conflicterChanges, undefined);
+      assert.equal(file.changesDetected, undefined);
     });
 
     it('uses cwd for the relative path', async () => {
@@ -732,6 +749,7 @@ describe('Conflicter', () => {
         name: 'content',
         type: 'editor',
         default: 'new content\n',
+        postfix: '.txt',
         message: `Edit ${path.join('test', 'fixtures', 'conflicter', 'file-conflict.txt')}`,
       });
     });
@@ -774,7 +792,29 @@ describe('Conflicter', () => {
 
       const file = await conflicter.checkForCollision(conflictingFile);
       assert.equal(file.conflicter, 'unknown');
-      expect(testAdapter.log.info).toHaveBeenCalledWith('Unknown conflicater action: unknown');
+      expect(testAdapter.log.info).toHaveBeenCalledWith('Unknown conflicter action: unknown');
+    });
+
+    it('gives skip when a custom action gives no status', async () => {
+      const testAdapter = new TestAdapter({ mockedAnswers: { action() {} } });
+      const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }));
+
+      const file = await conflicter.checkForCollision(conflictingFile);
+      assert.equal(file.conflicter, 'skip');
+    });
+
+    it('logs an unknown action through the adapter given by the queue', async () => {
+      const testAdapter = new TestAdapter({ mockedAnswers: { action: 'unknown' } });
+      const queueAdapter = new TestAdapter();
+      const adapter = {
+        log: queueAdapter.log,
+        queue: (callback: (adapter: TestAdapter) => unknown) => callback(testAdapter),
+      };
+      const conflicter = new Conflicter(adapter as any);
+
+      await conflicter.checkForCollision(conflictingFile);
+      expect(testAdapter.log.info).toHaveBeenCalledWith('Unknown conflicter action: unknown');
+      expect(queueAdapter.log.info).not.toHaveBeenCalled();
     });
 
     it('asks using an adapter without queue', async () => {
