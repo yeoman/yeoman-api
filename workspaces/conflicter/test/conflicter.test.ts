@@ -438,7 +438,7 @@ describe('Conflicter', () => {
       assert.equal(directory.state, undefined);
     });
 
-    it('forwards a file when the custom action gives no status', async () => {
+    it('skips a file when the custom action gives no status', async () => {
       const testAdapter = new TestAdapter({ mockedAnswers: { action() {} } });
       const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }));
       const file: ConflicterFile = { ...conflictingFile, state: 'modified' };
@@ -453,9 +453,10 @@ describe('Conflicter', () => {
       );
 
       assert.deepStrictEqual(forwarded, [file]);
-      assert.equal(file.state, 'modified');
+      assert.equal(file.state, undefined);
       assert.ok(!('conflicter' in file));
-      expect(testAdapter.log.info).toHaveBeenCalledWith(expect.stringMatching(/^Unknown conflicater action: /));
+      expect(testAdapter.log.info).toHaveBeenCalledWith('Unknown conflicter action: undefined');
+      expect(testAdapter.log.skip).toHaveBeenCalledWith(path.join('test', 'conflicter.test.ts'));
     });
 
     it('should call customizeActions', async () => {
@@ -791,7 +792,29 @@ describe('Conflicter', () => {
 
       const file = await conflicter.checkForCollision(conflictingFile);
       assert.equal(file.conflicter, 'unknown');
-      expect(testAdapter.log.info).toHaveBeenCalledWith('Unknown conflicater action: unknown');
+      expect(testAdapter.log.info).toHaveBeenCalledWith('Unknown conflicter action: unknown');
+    });
+
+    it('gives skip when a custom action gives no status', async () => {
+      const testAdapter = new TestAdapter({ mockedAnswers: { action() {} } });
+      const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }));
+
+      const file = await conflicter.checkForCollision(conflictingFile);
+      assert.equal(file.conflicter, 'skip');
+    });
+
+    it('logs an unknown action through the adapter given by the queue', async () => {
+      const testAdapter = new TestAdapter({ mockedAnswers: { action: 'unknown' } });
+      const queueAdapter = new TestAdapter();
+      const adapter = {
+        log: queueAdapter.log,
+        queue: (callback: (adapter: TestAdapter) => unknown) => callback(testAdapter),
+      };
+      const conflicter = new Conflicter(adapter as any);
+
+      await conflicter.checkForCollision(conflictingFile);
+      expect(testAdapter.log.info).toHaveBeenCalledWith('Unknown conflicter action: unknown');
+      expect(queueAdapter.log.info).not.toHaveBeenCalled();
     });
 
     it('asks using an adapter without queue', async () => {

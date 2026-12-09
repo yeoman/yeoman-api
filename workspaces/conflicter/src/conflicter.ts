@@ -531,10 +531,11 @@ export class Conflicter {
     }
 
     if (!['skip', 'ignore'].includes(action)) {
-      this.adapter.log.info(`Unknown conflicater action: ${result.action}`);
+      adapter.log.info(`Unknown conflicter action: ${action}`);
     }
 
-    return action;
+    // An action that gives no status must not write the file.
+    return (action as ConflicterStatus | undefined) ?? 'skip';
   }
 
   createTransform({ yoResolveFileName }: ConflicterTransformOptions = {}): FileTransform<MemFsEditorFile> {
