@@ -39,16 +39,16 @@ version rather than whatever is globally installed.
 
 ## Workspaces
 
-| Workspace                  | Package                 | Build | Tests                    |
-| -------------------------- | ----------------------- | ----- | ------------------------ |
-| `workspaces/adapter`       | `@yeoman/adapter`       | `tsc` | `exnode --coverage`      |
-| `workspaces/conflicter`    | `@yeoman/conflicter`    | `tsc` | `exnode --coverage`      |
-| `workspaces/namespace`     | `@yeoman/namespace`     | `tsc` | `exnode --coverage`      |
-| `workspaces/format-editor` | `@yeoman/format-editor` | `tsc` | `exnode --coverage`      |
-| `workspaces/ejs-editor`    | `@yeoman/ejs-editor`    | `tsc` | `exnode --coverage`      |
-| `workspaces/transform`     | `@yeoman/transform`     | `tsc` | `exnode --coverage`      |
-| `workspaces/types`         | `@yeoman/types`         | `tsc` | none — declarations only |
-| `workspaces/eslint`        | `@yeoman/eslint`        | none  | none — config only       |
+| Workspace                  | Package                 | Build | Tests                             |
+| -------------------------- | ----------------------- | ----- | --------------------------------- |
+| `workspaces/adapter`       | `@yeoman/adapter`       | `tsc` | `exnode --coverage --forbid-only` |
+| `workspaces/conflicter`    | `@yeoman/conflicter`    | `tsc` | `exnode --coverage --forbid-only` |
+| `workspaces/namespace`     | `@yeoman/namespace`     | `tsc` | `exnode --coverage --forbid-only` |
+| `workspaces/format-editor` | `@yeoman/format-editor` | `tsc` | `exnode --coverage --forbid-only` |
+| `workspaces/ejs-editor`    | `@yeoman/ejs-editor`    | `tsc` | `exnode --coverage --forbid-only` |
+| `workspaces/transform`     | `@yeoman/transform`     | `tsc` | `exnode --coverage --forbid-only` |
+| `workspaces/types`         | `@yeoman/types`         | `tsc` | none — declarations only          |
+| `workspaces/eslint`        | `@yeoman/eslint`        | none  | none — config only                |
 
 Workspaces with tests also run `tsc -p tsconfig.test.json` as their own `pretest`, so a type error in a test
 file fails before the suite runs.

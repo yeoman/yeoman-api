@@ -36,7 +36,7 @@
     "precommit": "lint-staged",
     "prepare": "npm run build",
     "pretest": "tsc -p tsconfig.test.json",
-    "test": "exnode --coverage"
+    "test": "exnode --coverage --forbid-only"
   },
   "devDependencies": {
     "@types/node": "^22.19.17",
