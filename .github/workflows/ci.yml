@@ -35,7 +35,9 @@ jobs:
           cache: 'npm'
       - run: npm ci
       - run: npm test
-  # A job apart from the matrix: check-npm sees its result alone, and accepts it cancelled.
+  # macOS runs in a job apart from the matrix. GitHub cancels a job which gets no runner in time, and the macOS runners
+  # may stay queued for long: check-npm sees the result of a whole matrix only, so a cancelled macOS job made the
+  # matrix, and the required check, fail with every other job passing. Apart, check-npm sees its result alone.
   build-macos:
     runs-on: macos-latest
 
@@ -47,6 +49,7 @@ jobs:
           cache: 'npm'
       - run: npm ci
       - run: npm test
+  # The required check of the main branch: the result of the jobs above as one check.
   check-npm:
     permissions:
       contents: none
@@ -62,7 +65,9 @@ jobs:
           if [ 'skipped' != '${{ needs.build.result }}' ] && [ 'success' != '${{ needs.build.result }}' ]; then
             exit 1
           fi
-          # The macOS runners may stay queued for long: a run cancelled while waiting for one passes with the others.
+          # build-macos cancelled (GitHub found no runner in time, or the run was cancelled) or skipped passes with the
+          # other jobs: only its failure, the tests failing on macOS, fails the check. A pull request may then pass
+          # without having run on macOS, and a failure only macOS has shows on the push to main.
           if [ 'failure' == '${{ needs.build-macos.result }}' ]; then
             exit 1
           fi
