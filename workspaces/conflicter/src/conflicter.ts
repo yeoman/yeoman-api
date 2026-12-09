@@ -265,13 +265,14 @@ export class Conflicter {
     }
 
     let modified: boolean;
-    let changes: ChangeObject<string>[];
+    // The diff gives no result when an option makes it give up (maxEditLength, timeout).
+    let changes: ChangeObject<string>[] | undefined;
     if (this.ignoreWhitespace) {
       changes = diffWords(diskContents.toString(), contents.toString(), this.diffOptions);
-      modified = changes.some(change => change.value?.trim() && (change.added || change.removed));
+      modified = changes ? changes.some(change => change.value?.trim() && (change.added || change.removed)) : true;
     } else {
       changes = diffLines(diskContents.toString(), contents.toString(), this.diffOptions);
-      modified = (changes && changes.length > 0 && (changes.length > 1 || changes[0].added || changes[0].removed)) ?? false;
+      modified = changes ? changes.length > 0 && (changes.length > 1 || changes[0].added || changes[0].removed) : true;
     }
 
     if (modified) {
