@@ -44,19 +44,31 @@ export type MergeValue<Value> = Value extends unknown[]
     : Value;
 
 /**
- * A merge format: how its files are read and merged. Without `merge`, `parse` and `stringify` merge with
- * `deepMerge()`.
+ * A merge format: how its files are read and merged. Without `merge`, a value is merged into the value of the file,
+ * parsed with `parse` and written with `stringify`, by `mergeValue`, or `deepMerge()` without one.
+ * `Merged` is the value merged, a part of the value of the file by default. Any other one, as the definition of what
+ * to add to the file, needs `mergeValue` or `merge`: `deepMerge()` merges only a part of the value of the file.
  */
-export type MergeFormat<Value, Options> = {
+export type MergeFormat<Value, Options, Merged = MergeValue<Value>> = {
   /** Converts a file to a value; enables `parse()` of a format editor. */
   parse?: (file: { path: string; contents: Buffer }) => Value;
   /** Converts a value to the contents of a file. */
   stringify?: (value: Value, options?: Options) => string | Buffer;
   /**
+   * The value of a file which doesn't exist, merged into: a new value at each call, as `mergeValue` may change it.
+   * Without it the file is created from the value merged. Not used with `merge`, which gets no contents.
+   */
+  empty?: () => Value;
+  /**
+   * Merges a value into the value of a file, and returns the new value, which may be the one given, changed.
+   * Implemented by a format whose value merged is not a part of the value of the file, or is merged its own way.
+   */
+  mergeValue?: (current: Value, value: Merged) => Value;
+  /**
    * Merges a value into the current contents of a file, undefined when it doesn't exist, and returns the new contents.
    * Implemented by a format which keeps what parsing loses, like comments.
    */
-  merge?: (file: { path: string; contents: Buffer | undefined }, value: MergeValue<Value>, options?: Options) => string | Buffer;
+  merge?: (file: { path: string; contents: Buffer | undefined }, value: Merged, options?: Options) => string | Buffer;
 };
 
 /**
@@ -195,33 +207,44 @@ export class RenderEditor<Data, Options = unknown> {
 /**
  * A merge editor: merges values into files.
  */
-export class MergeEditor<Value, Options = unknown> {
+export class MergeEditor<Value, Options = unknown, Merged = MergeValue<Value>> {
   protected readonly editor: FormatEditorBase;
-  readonly format: MergeFormat<Value, Options>;
+  readonly format: MergeFormat<Value, Options, Merged>;
 
-  constructor(editor: FormatEditorBase, format: MergeFormat<Value, Options>) {
+  constructor(editor: FormatEditorBase, format: MergeFormat<Value, Options, Merged>) {
     this.editor = editor;
     this.format = format;
   }
 
   /**
-   * Merges a value into a file, with its current contents in the store (pending writes included), and creates it from
-   * the value when it doesn't exist. With the format's `merge`, or `deepMerge()` of the value parsed with `parse` and
-   * written with `stringify`.
+   * Merges a value into a file, with its current contents in the store (pending writes included). With the format's
+   * `merge`, or into the value parsed with `parse`, or the `empty` one of a file which doesn't exist, with `mergeValue`,
+   * or `deepMerge()`, written with `stringify`. Without `empty`, a file which doesn't exist is created from the value.
    */
-  merge(filepath: string, value: MergeValue<Value>, options?: Options): void {
-    const current = this.editor.read(filepath, { raw: true, defaults: null }) ?? undefined;
+  merge(filepath: string, value: Merged, options?: Options): void {
+    const contents = this.editor.read(filepath, { raw: true, defaults: null }) ?? undefined;
     if (this.format.merge) {
-      this.editor.write(filepath, this.format.merge({ path: filepath, contents: current }, value, options));
+      this.editor.write(filepath, this.format.merge({ path: filepath, contents }, value, options));
       return;
     }
 
-    const { parse, stringify } = this.format;
+    const { parse, stringify, empty, mergeValue } = this.format;
     if (!parse || !stringify) {
       throw new Error('merge() needs a format with `merge`, or `parse` and `stringify`');
     }
 
-    const merged = current === undefined ? (value as Value) : deepMerge(parse({ path: filepath, contents: current }), value);
+    let merged: Value;
+    if (contents === undefined && !empty) {
+      if (mergeValue) {
+        throw new Error(`merge() of ${filepath}, which doesn't exist, needs a format with \`empty\``);
+      }
+
+      merged = value as unknown as Value;
+    } else {
+      const current = contents === undefined ? empty!() : parse({ path: filepath, contents });
+      merged = mergeValue ? mergeValue(current, value) : deepMerge(current, value as MergeValue<Value>);
+    }
+
     this.editor.write(filepath, stringify(merged, options));
   }
 }
@@ -249,10 +272,10 @@ export const createJsonEditor = <Value = Record<string, unknown>>(editor: Format
 export const JSON_PATTERN = '*.json';
 
 type AnyRenderEditor = RenderEditor<any, any>;
-type AnyMergeEditor = MergeEditor<any, any>;
+type AnyMergeEditor = MergeEditor<any, any, any>;
 
 type AnyRenderFormat = RenderFormat<any, any>;
-type AnyMergeFormat = MergeFormat<any, any>;
+type AnyMergeFormat = MergeFormat<any, any, any>;
 
 export type FormatEditorOptions = {
   /**

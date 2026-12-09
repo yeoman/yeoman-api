@@ -41,7 +41,11 @@ A merge format:
 
 - `parse({ path, contents })`: the value of a file; enables `parse()` of a format editor.
 - `stringify(value, options)`: the contents of a value.
-- `merge({ path, contents }, value, options)`: the new contents of a file with the value merged, `contents` being undefined when it doesn't exist. Implemented by a format that keeps what parsing loses, like the comments of JSONC or YAML. Without it, `merge()` parses the file, merges with `deepMerge()` and stringifies the result.
+- `empty()`: the value of a file that doesn't exist, which a value is merged into: a new value at each call, as `mergeValue` may change it. Without it, the file is created from the value merged. It is not used with `merge`, which gets undefined contents, nor by `parse()` of a format editor, which returns its `defaults`.
+- `mergeValue(current, value)`: the value of the file with the value merged, which may be `current`, changed. Implemented by a format whose value merged is not a part of the value of the file, as the dependencies to add to a build file, or is merged its own way. Without it, `deepMerge()` is used. A file that doesn't exist needs `empty()`.
+- `merge({ path, contents }, value, options)`: the new contents of a file with the value merged, `contents` being undefined when it doesn't exist. Implemented by a format that keeps what parsing loses, like the comments of JSONC or YAML. Without it, `merge()` parses the file, merges with `mergeValue`, or `deepMerge()`, and stringifies the result.
+
+A merge format is typed by the value of the file, the options of `stringify` and `merge`, and the value merged, a part of the value of the file by default: `MergeFormat<Value, Options, Merged>`. A format with another value merged must have `mergeValue` or `merge`: `deepMerge()` merges only a part of the value of the file.
 
 A method whose function the format lacks throws.
 
@@ -52,7 +56,7 @@ A method whose function the format lacks throws.
 
 ### `new MergeEditor(editor, format)`
 
-- `merge(filepath, value, options)`: merges the value into the file, with its current contents in the store, and creates it from the value when it doesn't exist. Every property of the value is optional, at every level.
+- `merge(filepath, value, options)`: merges the value into the file, with its current contents in the store, and creates it from the value when it doesn't exist, or merges into the `empty()` value of the format. Every property of the value is optional, at every level, unless the format merges another value.
 
 ### `createJsonEditor(editor)`
 
