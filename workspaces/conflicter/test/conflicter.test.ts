@@ -748,6 +748,7 @@ describe('Conflicter', () => {
         name: 'content',
         type: 'editor',
         default: 'new content\n',
+        postfix: '.txt',
         message: `Edit ${path.join('test', 'fixtures', 'conflicter', 'file-conflict.txt')}`,
       });
     });
