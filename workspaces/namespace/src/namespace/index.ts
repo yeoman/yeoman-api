@@ -297,9 +297,10 @@ export class YeomanNamespace<GeneratorPropertyType extends string | undefined = 
   }
 
   private _update<T extends YeomanNamespace<GeneratorPropertyType>>(parsed: T) {
-    this.scope = parsed.scope ?? this.scope;
+    // The scope, the package name and the generator are the namespace, and are replaced as a whole.
+    this.scope = parsed.scope;
     this.unscoped = parsed.unscoped;
-    this.generator = parsed.generator ?? this.generator;
+    this.generator = parsed.generator;
     this.instanceId = parsed.instanceId ?? this.instanceId;
     this.command = parsed.command ?? this.command;
     this.flags = parsed.flags ?? this.flags;
