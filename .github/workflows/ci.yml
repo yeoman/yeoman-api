@@ -23,12 +23,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
         # The tests run with expect-node, which needs the type stripping of node 22.18.
         node-version: [22.x, 24.x]
-        exclude:
-          - os: macos-latest
-            node-version: 22.x
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,16 +35,39 @@ jobs:
           cache: 'npm'
       - run: npm ci
       - run: npm test
+  # macOS runs in a job apart from the matrix. GitHub cancels a job which gets no runner in time, and the macOS runners
+  # may stay queued for long: check-npm sees the result of a whole matrix only, so a cancelled macOS job made the
+  # matrix, and the required check, fail with every other job passing. Apart, check-npm sees its result alone.
+  build-macos:
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.x
+          cache: 'npm'
+      - run: npm ci
+      - run: npm test
+  # The required check of the main branch: the result of the jobs above as one check.
   check-npm:
     permissions:
       contents: none
     runs-on: ubuntu-latest
-    needs: [build]
+    needs: [build, build-macos]
     if: always()
     steps:
       - run: |
           echo '${{ toJSON(needs) }}'
-          if [ 'skipped' == '${{ needs.build.result }}' ] || [ 'success' == '${{ needs.build.result }}' ] || [ 'closed' == '${{ github.event.action }}' ]; then
+          if [ 'closed' == '${{ github.event.action }}' ]; then
             exit 0
           fi
-          exit 1
+          if [ 'skipped' != '${{ needs.build.result }}' ] && [ 'success' != '${{ needs.build.result }}' ]; then
+            exit 1
+          fi
+          # build-macos cancelled (GitHub found no runner in time, or the run was cancelled) or skipped passes with the
+          # other jobs: only its failure, the tests failing on macOS, fails the check. A pull request may then pass
+          # without having run on macOS, and a failure only macOS has shows on the push to main.
+          if [ 'failure' == '${{ needs.build-macos.result }}' ]; then
+            exit 1
+          fi
