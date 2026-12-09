@@ -1,25 +1,27 @@
 import path from 'node:path';
 
 /**
- * How a storage reads and writes its file.
+ * How a storage reads and writes its file: the `parse`, `stringify` and `empty` of a merge format of
+ * `@yeoman/format-editor`, so a merge format with `parse` and `stringify` is the format of a storage. Both are optional
+ * as they are there, and needed here: a storage of a format without one throws.
  */
 export type StorageFormat<T extends object> = {
-  /** Converts the text of the file to its value. */
-  parse(text: string, context: { path: string }): T;
-  /**
-   * Converts the value to the text of the file. `text` is the current text of the file, undefined when it doesn't
-   * exist, so a format can patch it instead of serializing the value from scratch.
-   */
-  write(value: T, context: { path: string; text?: string }): string;
+  /** Converts the file to its value. */
+  parse?: (file: { path: string; contents: Buffer }) => T;
+  /** Converts the value to the contents of the file. */
+  stringify?: (value: T) => string | Buffer;
   /** The value of a file that doesn't exist, `{}` by default. */
-  empty?(): T;
+  empty?: () => T;
 };
+
+/** The format of a storage, with the functions it needs. */
+type StorageFormatFunctions<T extends object> = StorageFormat<T> & Required<Pick<StorageFormat<T>, 'parse' | 'stringify'>>;
 
 /**
  * The part of a mem-fs-editor the storage uses. Any copy of mem-fs-editor fits.
  */
 export type StorageEditor = {
-  write(filepath: string, contents: string): unknown;
+  write(filepath: string, contents: string | Buffer): unknown;
   store: { get(filepath: string): { contents: Buffer | null } };
 };
 
@@ -71,9 +73,9 @@ class Core<T extends object> {
 
   private readonly editor: StorageEditor;
   readonly path: string;
-  private readonly format: StorageFormat<T>;
+  private readonly format: StorageFormatFunctions<T>;
 
-  constructor(editor: StorageEditor, path: string, format: StorageFormat<T>) {
+  constructor(editor: StorageEditor, path: string, format: StorageFormatFunctions<T>) {
     this.editor = editor;
     this.path = path;
     this.format = format;
@@ -87,7 +89,7 @@ class Core<T extends object> {
   root(): T {
     const contents = this.fileContents;
     if (!this.loaded || contents !== this.contents) {
-      const value = contents === null ? (this.format.empty?.() ?? ({} as T)) : this.format.parse(contents.toString(), { path: this.path });
+      const value = contents === null ? (this.format.empty?.() ?? ({} as T)) : this.format.parse({ path: this.path, contents });
       if (!isObject(value)) {
         throw new TypeError(`${this.path} is not an object`);
       }
@@ -133,8 +135,7 @@ class Core<T extends object> {
       return;
     }
 
-    const text = this.format.write(this.value!, { path: this.path, text: contents?.toString() });
-    this.editor.write(this.path, text);
+    this.editor.write(this.path, this.format.stringify(this.value!));
     // The contents the store kept: new ones, or the former ones when they were equal.
     this.contents = this.fileContents;
     this.dirty = false;
@@ -144,6 +145,10 @@ class Core<T extends object> {
 const cores = new WeakMap<object, Map<string, Map<StorageFormat<any>, Core<any>>>>();
 
 const getCore = <T extends object>(editor: StorageEditor, filepath: string, format: StorageFormat<T>): Core<T> => {
+  if (!format.parse || !format.stringify) {
+    throw new Error('createStorage() needs a format with `parse` and `stringify`');
+  }
+
   let files = cores.get(editor.store);
   if (!files) {
     files = new Map();
@@ -158,7 +163,7 @@ const getCore = <T extends object>(editor: StorageEditor, filepath: string, form
 
   let core = formats.get(format) as Core<T> | undefined;
   if (!core) {
-    core = new Core(editor, filepath, format);
+    core = new Core(editor, filepath, format as StorageFormatFunctions<T>);
     formats.set(format, core);
   }
 

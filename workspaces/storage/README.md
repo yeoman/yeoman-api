@@ -5,14 +5,14 @@
 
 > Objects bound to the files of a mem-fs store
 
-A storage is the value of a file of a [mem-fs](https://github.com/SBoudrias/mem-fs) store as an object: reads come from the file, and changes at any depth are written to it through the editor. The format is yours: the package parses and writes nothing by itself.
+A storage is the value of a file of a [mem-fs](https://github.com/SBoudrias/mem-fs) store as an object: reads come from the file, and changes at any depth are written to it through the editor. The format is yours: the package parses and writes nothing by itself. It is the `parse`, `stringify` and `empty` of a merge format of [`@yeoman/format-editor`](../format-editor), so a merge format with them, as its `jsonFormat()`, is the format of a storage.
 
 ```js
 import { createStorage } from '@yeoman/storage';
 
 const json = {
-  parse: text => JSON.parse(text),
-  write: value => `${JSON.stringify(value, null, 2)}\n`,
+  parse: ({ contents }) => JSON.parse(contents.toString()),
+  stringify: value => `${JSON.stringify(value, null, 2)}\n`,
 };
 
 const pkg = createStorage(editor, 'package.json', { format: json });
@@ -32,9 +32,18 @@ pkg.batch(value => {
 ### `createStorage(editor, filepath, { format, persist })`
 
 - `editor`: a mem-fs-editor, or any object with `write(filepath, contents)` and `store.get(filepath).contents`.
-- `format.parse(text, { path })`: the value of the file.
-- `format.write(value, { path, text })`: the text of the file. `text` is the current text, undefined when the file doesn't exist, so a format can patch it (keeping comments, for example) instead of serializing the value from scratch.
+- `format.parse({ path, contents })`: the value of the file, `contents` being a `Buffer`.
+- `format.stringify(value)`: the contents of the file, a string or a `Buffer`. It is called with the value alone: a format with options is given with them applied.
 - `format.empty()`: the value of a file that doesn't exist, `{}` by default.
+
+`parse` and `stringify` are optional in the type, as in a merge format, and both needed: `createStorage()` throws without one.
+
+With a format editor, the format of a file is the one of its merge editor, so the storage and `merge()` read and write the file the same way:
+
+```js
+const pkg = createStorage(files, 'package.json', { format: files.mergeEditorFor('package.json').format });
+```
+
 - `persist`: `'mutation'` (default) writes after each change, or once at the end of `batch()`; `'manual'` writes on `flush()`.
 
 The storage has:

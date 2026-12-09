@@ -6,8 +6,8 @@ import { beforeEach, describe, expect, it } from 'expect-node';
 import { type StorageFormat, createStorage } from '../src/index.ts';
 
 const json: StorageFormat<Record<string, any>> = {
-  parse: text => JSON.parse(text) as Record<string, any>,
-  write: value => `${JSON.stringify(value)}\n`,
+  parse: ({ contents }) => JSON.parse(contents.toString()) as Record<string, any>,
+  stringify: value => `${JSON.stringify(value)}\n`,
 };
 
 describe('createStorage', () => {
@@ -96,9 +96,9 @@ describe('createStorage', () => {
       let parses = 0;
       const format: StorageFormat<Record<string, any>> = {
         ...json,
-        parse(text, context) {
+        parse(file) {
           parses++;
-          return json.parse(text, context);
+          return json.parse!(file);
         },
       };
       editor.write(filepath, '{"a":{"b":1}}');
@@ -185,29 +185,38 @@ describe('createStorage', () => {
       expect(structuredClone(createStorage(editor, filepath, { format: json }).snapshot())).toEqual(read());
     });
 
-    it('gives the format the current text', () => {
-      const texts: (string | undefined)[] = [];
+    it('throws for a format without parse or stringify', () => {
+      expect(() => createStorage(editor, filepath, { format: { parse: json.parse } })).toThrow(
+        'createStorage() needs a format with `parse` and `stringify`',
+      );
+      expect(() => createStorage(editor, filepath, { format: { stringify: json.stringify } })).toThrow(
+        'createStorage() needs a format with `parse` and `stringify`',
+      );
+    });
+
+    it('gives the format the file to parse, and writes the contents it gives', () => {
+      const files: Array<{ path: string; contents: Buffer }> = [];
       const format: StorageFormat<Record<string, any>> = {
-        ...json,
-        write(value, context) {
-          texts.push(context.text);
-          expect(context.path).toBe(filepath);
-          return json.write(value, context);
+        parse(file) {
+          files.push(file);
+          return json.parse!(file);
         },
+        stringify: value => Buffer.from(JSON.stringify(value)),
       };
+      editor.write(filepath, '{"a":1}');
       const { value } = createStorage(editor, filepath, { format });
-      value.a = 1;
       value.b = 2;
-      expect(texts).toEqual([undefined, '{"a":1}\n']);
+      expect(files).toEqual([{ path: filepath, contents: Buffer.from('{"a":1}') }]);
+      expect(editor.read(filepath)).toBe('{"a":1,"b":2}');
     });
 
     it('keeps its cache when a write leaves the file as it was', () => {
       let parses = 0;
       const format: StorageFormat<Record<string, any>> = {
         ...json,
-        parse(text, context) {
+        parse(file) {
           parses++;
-          return json.parse(text, context);
+          return json.parse!(file);
         },
       };
       editor.write(filepath, '{"a":1}\n');
