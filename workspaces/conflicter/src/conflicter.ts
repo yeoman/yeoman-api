@@ -513,7 +513,7 @@ export class Conflicter {
           name: 'content',
           type: 'editor',
           default: file.contents?.toString(),
-          postfix: `.${path.extname(file.path)}`,
+          postfix: path.extname(file.path),
           message: `Edit ${file.relativePath}`,
         },
       ]);
