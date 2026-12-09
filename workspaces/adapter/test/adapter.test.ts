@@ -727,7 +727,7 @@ describe.skipIf(unsupportedNode)('QueuedAdapter/TerminalAdapter', () => {
         expect(output.text).toBe('');
       });
 
-      it('disabled logs the name when the callback fails', async () => {
+      it('disabled does not log the name as done when the callback fails', async () => {
         const error = new Error('progress failure');
         await expect(
           adapter.progress(
@@ -738,7 +738,23 @@ describe.skipIf(unsupportedNode)('QueuedAdapter/TerminalAdapter', () => {
           ),
         ).rejects.toBe(error);
         await adapter.onIdle();
-        expect(output.text).toBe(`${stripAnsi(logSymbols.success)} task\n`);
+        expect(output.text).toBe('');
+      });
+
+      it('does not log the name as done when the callback fails while the queue is running a task', async () => {
+        const error = new Error('progress failure');
+        await expect(
+          adapter.queue(async () =>
+            adapter.progress(
+              async () => {
+                throw error;
+              },
+              { name: 'task' },
+            ),
+          ),
+        ).rejects.toBe(error);
+        await adapter.onIdle();
+        expect(output.text).toBe('');
       });
 
       it('is not shown while the queue is running a task', async () => {
@@ -819,20 +835,33 @@ describe.skipIf(unsupportedNode)('QueuedAdapter/TerminalAdapter', () => {
           expect(output.raw).toBe(raw);
         });
 
-        it('stops the spinner when the callback fails', async () => {
+        it('stops the spinner without succeeding when the callback fails', async () => {
+          const stderrWrite = process.stderr.write;
           const error = new Error('progress failure');
           await expect(
             adapter.progress(
-              async () => {
+              async ({ step }) => {
+                step('prefix', 'message');
+                while (!output.text.includes('task : prefix message')) {
+                  await delay(5);
+                }
                 throw error;
               },
               { name: 'task' },
             ),
           ).rejects.toBe(error);
-          expect(output.text.endsWith(`${stripAnsi(logSymbols.success)} task\n`)).toBe(true);
+          expect(output.text).toContain('task');
+          expect(output.text).not.toContain(stripAnsi(logSymbols.success));
+          // The spinner is stopped: the streams it wraps while spinning are restored and it renders no more.
+          expect(process.stderr.write).toBe(stderrWrite);
           const { raw } = output;
           await delay(200);
           expect(output.raw).toBe(raw);
+
+          // The step of the failed task is not shown by the next one.
+          await expect(adapter.progress(() => 'next', { name: 'next task' })).resolves.toBe('next');
+          expect(output.text.slice(stripAnsi(raw).length)).not.toContain('prefix message');
+          expect(output.text.endsWith(`${stripAnsi(logSymbols.success)} next task\n`)).toBe(true);
         });
 
         it('reuses its spinner', async () => {
