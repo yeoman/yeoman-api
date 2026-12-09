@@ -312,12 +312,12 @@ const createMatcher = <Editor>(editors: Record<string, Editor>): Matcher<Editor>
     return { isMatch: name => regexp.test(name), specificity: pattern.replaceAll('*', '').length, editor };
   });
 
-/** The editor of the most specific pattern matching the file name, the first registered among the most specific. */
+/** The editor of the most specific pattern matching the file name, the last registered among the most specific. */
 const findEditor = <Editor>(matcher: Matcher<Editor>, filepath: string): Editor | undefined => {
   const name = filepath.split(/[/\\]/).at(-1)!;
   let found: Matcher<Editor>[number] | undefined;
   for (const entry of matcher) {
-    if (entry.isMatch(name) && (!found || entry.specificity > found.specificity)) {
+    if (entry.isMatch(name) && (!found || entry.specificity >= found.specificity)) {
       found = entry;
     }
   }
@@ -331,27 +331,34 @@ const findEditor = <Editor>(matcher: Matcher<Editor>, filepath: string): Editor 
  * mem-fs-editor's rendering without one, and `edit()` none.
  */
 export class FormatEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> extends MemFsEditor<EditorFile> {
-  private readonly renderEditors: Matcher<AnyRenderEditor>;
-  private readonly mergeEditors: Matcher<AnyMergeEditor>;
+  private readonly renderEditors: Matcher<AnyRenderEditor> = [];
+  private readonly mergeEditors: Matcher<AnyMergeEditor> = [];
   private readonly builtInMergeEditors: Matcher<AnyMergeEditor>;
 
-  constructor(store: Store<EditorFile>, { renderEditors = {}, mergeEditors = {} }: FormatEditorOptions = {}) {
+  constructor(store: Store<EditorFile>, options?: FormatEditorOptions) {
     super(store);
-    this.renderEditors = createMatcher(mapValues(renderEditors, editor => this.renderEditorOf(editor)));
-    this.mergeEditors = createMatcher(mapValues(mergeEditors, editor => this.mergeEditorOf(editor)));
     this.builtInMergeEditors = createMatcher({ [JSON_PATTERN]: createJsonEditor(this.base) });
+    this.register(options);
+  }
+
+  /**
+   * Registers the editors, or the formats, of the options, as the constructor does. An editor registered for a pattern
+   * replaces the one registered before for it: the last one registered is used.
+   */
+  register({ renderEditors = {}, mergeEditors = {} }: FormatEditorOptions = {}): this {
+    this.renderEditors.push(...createMatcher(mapValues(renderEditors, editor => this.renderEditorOf(editor))));
+    this.mergeEditors.push(...createMatcher(mapValues(mergeEditors, editor => this.mergeEditorOf(editor))));
+    return this;
   }
 
   /** Registers a render editor, or a render format, for the templates matching a file name pattern. */
   registerRenderEditor(pattern: string, renderEditor: AnyRenderEditor | AnyRenderFormat): this {
-    this.renderEditors.push(...createMatcher({ [pattern]: this.renderEditorOf(renderEditor) }));
-    return this;
+    return this.register({ renderEditors: { [pattern]: renderEditor } });
   }
 
   /** Registers a merge editor, or a merge format, for the files matching a file name pattern. */
   registerMergeEditor(pattern: string, mergeEditor: AnyMergeEditor | AnyMergeFormat): this {
-    this.mergeEditors.push(...createMatcher({ [pattern]: this.mergeEditorOf(mergeEditor) }));
-    return this;
+    return this.register({ mergeEditors: { [pattern]: mergeEditor } });
   }
 
   /** The methods of mem-fs-editor are typed for its default file: this editor, whatever its file. */

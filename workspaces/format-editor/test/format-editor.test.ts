@@ -265,7 +265,7 @@ describe('format editors', () => {
       });
 
     describe('register', () => {
-      it('registers editors after the declared ones, and merge editors before JSON', () => {
+      it('registers editors over the declared ones, and merge editors before JSON', () => {
         const upper = new RenderEditor(editor, { render: ({ contents }) => ({ contents: contents.toString().toUpperCase() }) });
         const raw = new MergeEditor(editor, { merge: (_file, value) => String(value) });
         const files = formatEditor()
@@ -273,9 +273,26 @@ describe('format editors', () => {
           .registerRenderEditor('*.tpl', upper)
           .registerMergeEditor('*.json', raw);
         expect(files.renderEditorFor(file('a.txt'))).toBe(upper);
-        expect(files.renderEditorFor(file('a.tpl'))).not.toBe(upper);
+        // The last registered for a pattern.
+        expect(files.renderEditorFor(file('a.tpl'))).toBe(upper);
         expect(files.mergeEditorFor(file('a.json'))).toBe(raw);
         expect(files.mergeEditorFor(file('a.properties'))).not.toBe(raw);
+        // A more specific pattern registered before.
+        expect(files.mergeEditorFor(file('raw.a.json'))).not.toBe(raw);
+      });
+
+      it('registers the editors of options, the last registered for a pattern used', () => {
+        const upper = new RenderEditor(editor, { render: ({ contents }) => ({ contents: contents.toString().toUpperCase() }) });
+        const raw: MergeFormat<string, unknown> = { merge: (_file, value) => value };
+        const files = formatEditor();
+        const tpl = files.renderEditorFor(file('a.tpl'));
+        expect(files.register()).toBe(files);
+        expect(files.renderEditorFor(file('a.tpl'))).toBe(tpl);
+        expect(files.register({ renderEditors: { '*.tpl': upper } }).renderEditorFor(file('a.tpl'))).toBe(upper);
+        expect(files.mergeEditorFor(file('a.properties')).format).toBe(properties);
+        files.register({ mergeEditors: { '*.properties': raw } }).register({ renderEditors: { '*.tpl': tpl! } });
+        expect(files.mergeEditorFor(file('a.properties')).format).toBe(raw);
+        expect(files.renderEditorFor(file('a.tpl'))).toBe(tpl);
       });
     });
 

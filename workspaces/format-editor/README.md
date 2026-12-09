@@ -64,7 +64,7 @@ A `MergeEditor` of JSON files (`jsonFormat()`), with no `merge` of its own, so `
 
 ### `createFormatEditor(store, { renderEditors, mergeEditors })`
 
-A `FormatEditor` of a mem-fs store: a `MemFsEditor`, with its methods, and the ones below. An editor is given as a format, which the format editor edits itself, or as a `RenderEditor` or `MergeEditor` over any editor of the store. The editors are given by a pattern of the file name, without its folder: `*` matches any characters, and anything else itself, as in `*.ejs`, `*.json`, `tsconfig.json` or `tsconfig.*.json`. The most specific matching pattern, the one with the most characters other than `*`, is used, the first registered among equally specific ones.
+A `FormatEditor` of a mem-fs store: a `MemFsEditor`, with its methods, and the ones below. An editor is given as a format, which the format editor edits itself, or as a `RenderEditor` or `MergeEditor` over any editor of the store. The editors are given by a pattern of the file name, without its folder: `*` matches any characters, and anything else itself, as in `*.ejs`, `*.json`, `tsconfig.json` or `tsconfig.*.json`. The most specific matching pattern, the one with the most characters other than `*`, is used, the last registered among equally specific ones: an editor registered for a pattern replaces the one registered before for it.
 
 - `renderEditors`: matched by the template, the source.
 - `mergeEditors`: matched by the file, the destination. A JSON editor for `*.json` is used when none matches.
@@ -76,7 +76,8 @@ The methods:
 - `parse(filepath, defaults)`: the file parsed by its merge editor, or `defaults` when it doesn't exist. `read()` is mem-fs-editor's.
 - `edit(filepath, options?, ...callbacks)`: edits the file with callbacks `(contents, filepath) => contents`, each getting what the previous one returned, from the current contents in the store (pending writes included), and writes the result once. At least one callback is required. A missing file throws, unless `options.create` is set, which edits an empty file, or `options.ignoreNonExisting`, which does nothing.
 - `renderEditorFor(filepath)` and `mergeEditorFor(filepath)`: the editor a file gets.
-- `registerRenderEditor(pattern, renderEditor)` and `registerMergeEditor(pattern, mergeEditor)`: register an editor, or a format, as the options do. They return the format editor.
+- `register({ renderEditors, mergeEditors })`: registers the editors, or the formats, of the options, after the ones of `createFormatEditor()`. It returns the format editor.
+- `registerRenderEditor(pattern, renderEditor)` and `registerMergeEditor(pattern, mergeEditor)`: register one editor, or format. They return the format editor.
 
 ### `deepMerge(target, source)`
 
