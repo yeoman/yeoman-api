@@ -580,6 +580,14 @@ describe.skipIf(unsupportedNode)('QueuedAdapter/TerminalAdapter', () => {
       expect(output.text).toBe('     info   one\n     info     two\n     info none\n');
     });
 
+    it('the padding belongs to each logger', () => {
+      const other = createLogger({ stderr: output.stream });
+      other.emit('up');
+      log.info('mine');
+      other.info('theirs');
+      expect(output.text).toBe('     info mine\n     info   theirs\n');
+    });
+
     describe('#table()', () => {
       it('aligns the columns of the rows', () => {
         const rows = [
