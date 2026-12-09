@@ -185,6 +185,41 @@ describe('createStorage', () => {
       expect(structuredClone(createStorage(editor, filepath, { format: json }).snapshot())).toEqual(read());
     });
 
+    it('stores the objects of the proxies inside an assigned value, at any depth', () => {
+      editor.write(filepath, '{"a":{"b":1},"c":{"d":2}}');
+      const { value } = createStorage(editor, filepath, { format: json });
+      // An object turned into a list of itself, as a single child of a xml file.
+      const list = [value.a];
+      value.a = list;
+      list.push({ b: 3 });
+      value.nested = { deep: [{ c: value.c }] };
+      expect(read()).toEqual({ a: [{ b: 1 }, { b: 3 }], c: { d: 2 }, nested: { deep: [{ c: { d: 2 } }] } });
+      // The objects, not the paths: they don't follow what gets to the paths afterwards.
+      value.c = { d: 4 };
+      expect(value.a[0].b).toBe(1);
+      expect(read()).toMatchObject({ c: { d: 4 }, nested: { deep: [{ c: { d: 2 } }] } });
+    });
+
+    it('stores a value referring to itself, and the proxies inside an instance of a class as they are', () => {
+      class Box {
+        inner: unknown;
+      }
+
+      editor.write(filepath, '{"a":{"b":1}}');
+      const { value } = createStorage(editor, filepath, { format: json, persist: 'manual' });
+      const proxy = value.a as object;
+      const cycle: Record<string, unknown> = { a: proxy };
+      cycle.self = cycle;
+      const box = new Box();
+      box.inner = proxy;
+      value.cycle = cycle;
+      value.box = box;
+      expect(cycle.a).not.toBe(proxy);
+      expect(cycle.a).toEqual({ b: 1 });
+      expect(cycle.self).toBe(cycle);
+      expect(box.inner).toBe(proxy);
+    });
+
     it('throws for a format without parse or stringify', () => {
       expect(() => createStorage(editor, filepath, { format: { parse: json.parse } })).toThrow(
         'createStorage() needs a format with `parse` and `stringify`',

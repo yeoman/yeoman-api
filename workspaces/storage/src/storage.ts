@@ -175,11 +175,38 @@ type ProxyNode = { proxy: object; isArray: boolean; children: Map<PropertyKey, P
 /** The raw objects of the proxies, so assigning a proxy stores its object. */
 const rawObjects = new WeakMap<object, () => object | undefined>();
 
-const toRaw = (value: unknown): unknown => {
-  if (isObject(value)) {
-    const raw = rawObjects.get(value);
-    if (raw) {
-      return raw();
+const isPlain = (value: object): boolean => {
+  if (Array.isArray(value)) {
+    return true;
+  }
+
+  const prototype = Object.getPrototypeOf(value) as unknown;
+  return prototype === Object.prototype || prototype === null;
+};
+
+/**
+ * The value to store for a value given: the object a proxy stands for, at any depth of the arrays and plain objects
+ * given. A proxy follows a path, not an object: stored inside a value, it would stand for whatever gets to its path.
+ * The proxies are replaced in the value given, which is stored by reference, not copied.
+ */
+const toRaw = (value: unknown, seen = new WeakSet<object>()): unknown => {
+  if (!isObject(value)) {
+    return value;
+  }
+
+  const raw = rawObjects.get(value);
+  if (raw) {
+    return raw();
+  }
+
+  if (isPlain(value) && !seen.has(value)) {
+    seen.add(value);
+    for (const key of Object.keys(value) as Array<keyof typeof value>) {
+      const child: unknown = value[key];
+      const rawChild = toRaw(child, seen);
+      if (rawChild !== child) {
+        (value as Record<PropertyKey, unknown>)[key] = rawChild;
+      }
     }
   }
 
