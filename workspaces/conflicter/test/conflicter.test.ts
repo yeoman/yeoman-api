@@ -611,19 +611,35 @@ describe('Conflicter', () => {
       assert.equal(ignoreCaseFile.changesDetected, undefined);
     });
 
-    it('treats the file as identical when diffOptions makes the diff give no result', async () => {
+    for (const ignoreWhitespace of [false, true]) {
+      it(`detects a conflict when diffOptions makes the diff give no result (ignoreWhitespace: ${ignoreWhitespace})`, async () => {
+        const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }), {
+          dryRun: true,
+          ignoreWhitespace,
+          // An abortable option is not accepted by the types, the diff returns undefined with it.
+          diffOptions: { maxEditLength: 1 } as any,
+        });
+        const file = await conflicter.checkForCollision({
+          path: path.join(__dirname, 'fixtures/conflicter/foo.js'),
+          contents: Buffer.from('one\ntwo\nthree\nfour\n'),
+        });
+
+        assert.equal(file.changesDetected, true);
+        assert.equal(file.conflicter, 'skip');
+        assert.equal(file.conflicterChanges, undefined);
+      });
+    }
+
+    it('keeps an identical file as identical with a diffOptions that can make the diff give no result', async () => {
+      const filePath = path.join(__dirname, 'fixtures/conflicter/foo.js');
       const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }), {
         regenerate: true,
-        // An abortable option is not accepted by the types, the diff returns undefined with it.
         diffOptions: { maxEditLength: 1 } as any,
       });
-      const file = await conflicter.checkForCollision({
-        path: path.join(__dirname, 'fixtures/conflicter/foo.js'),
-        contents: Buffer.from('one\ntwo\nthree\nfour\n'),
-      });
+      const file = await conflicter.checkForCollision({ path: filePath, contents: fs.readFileSync(filePath) });
 
       assert.equal(file.conflicter, 'identical');
-      assert.equal(file.conflicterChanges, undefined);
+      assert.equal(file.changesDetected, undefined);
     });
 
     it('uses cwd for the relative path', async () => {
