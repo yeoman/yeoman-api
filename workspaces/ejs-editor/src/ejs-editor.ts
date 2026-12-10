@@ -2,6 +2,7 @@ import { isBinary } from '@yeoman/file-util';
 import { type FormatEditorBase, type FormatFile, type FormatResult, RenderEditor, type RenderFormat } from '@yeoman/format-editor';
 import ejs from 'ejs';
 import { type CompiledTemplateOptions, isCompiledTemplate, renderCompiledTemplate } from './compiled-template.ts';
+import { renderTemplate } from './template-cache.ts';
 
 export type EjsData = Record<string, any>;
 
@@ -81,7 +82,7 @@ export function createEjsFormat<Data extends EjsData = EjsData>({
         throw new Error('Async EJS rendering is not supported, use renderAsync()');
       }
 
-      return { path: prepared.path, contents: ejs.render(prepared.text, data, prepared.renderOptions) as string };
+      return { path: prepared.path, contents: renderTemplate(prepared.text, data, prepared.renderOptions) as string };
     },
     async renderAsync(file, data, options): Promise<FormatResult> {
       const prepared = prepare(file, data, options);
@@ -89,7 +90,7 @@ export function createEjsFormat<Data extends EjsData = EjsData>({
         return prepared;
       }
 
-      return { path: prepared.path, contents: await ejs.render(prepared.text, data, prepared.renderOptions) };
+      return { path: prepared.path, contents: await renderTemplate(prepared.text, data, prepared.renderOptions) };
     },
   };
 }
