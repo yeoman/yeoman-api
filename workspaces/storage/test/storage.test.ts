@@ -331,6 +331,49 @@ describe('createStorage', () => {
     });
   });
 
+  describe('the prototype of the objects', () => {
+    const polluted = () => Object.keys(Object.prototype);
+
+    it('refuses __proto__ as a path of a child', () => {
+      const storage = createStorage(editor, filepath, { format: json });
+      expect(() => storage.child('__proto__')).toThrow(`${filepath}#__proto__ is not a path of a storage`);
+      expect(() => storage.child(['a', '__proto__', 'b'])).toThrow(`${filepath}#a.__proto__.b is not a path of a storage`);
+      expect(() => storage.child('a').child('__proto__')).toThrow(`${filepath}#a.__proto__ is not a path of a storage`);
+    });
+
+    it('does not follow an inherited key in a path', () => {
+      const storage = createStorage(editor, filepath, { format: json });
+      const child = storage.child(['constructor', 'prototype']);
+      expect(child.snapshot()).toEqual({});
+      child.value.polluted = true;
+      expect(polluted()).toEqual([]);
+      expect(read()).toEqual({ constructor: { prototype: { polluted: true } } });
+      expect(child.snapshot()).toEqual({ polluted: true });
+    });
+
+    it('writes an inherited key as a value of the file', () => {
+      const storage = createStorage(editor, filepath, { format: json });
+      storage.child('toString').value.a = 1;
+      expect(read()).toEqual({ toString: { a: 1 } });
+      expect(Object.prototype.toString.call({})).toBe('[object Object]');
+    });
+
+    it('gives no __proto__ of the value, and refuses to set it', () => {
+      editor.write(filepath, '{"a":{}}');
+      const { value } = createStorage(editor, filepath, { format: json });
+      expect(value.__proto__).toBeUndefined();
+      expect(value.a.__proto__).toBeUndefined();
+      expect(() => {
+        value.__proto__ = { polluted: true };
+      }).toThrow(`${filepath}#__proto__ is not a path of a storage`);
+      expect(() => Object.defineProperty(value.a, '__proto__', { value: { polluted: true } })).toThrow(
+        `${filepath}#a.__proto__ is not a path of a storage`,
+      );
+      expect(polluted()).toEqual([]);
+      expect(Object.getPrototypeOf(value)).toBe(Object.prototype);
+    });
+  });
+
   describe('a path changing between an array and an object', () => {
     it('gives a new proxy from the storage and throws on the former one', () => {
       editor.write(filepath, '{"a":[1]}');

@@ -213,6 +213,16 @@ const toRaw = (value: unknown, seen = new WeakSet<object>()): unknown => {
   return value;
 };
 
+/**
+ * The value of a key of an object of the file: its own one. An inherited one, as `toString` or the prototype given by
+ * `__proto__`, is no value of the file, and following it would lead a path to `Object.prototype`.
+ */
+const ownValue = (target: object, key: PropertyKey): unknown =>
+  Object.hasOwn(target, key) ? (target as Record<PropertyKey, unknown>)[key] : undefined;
+
+/** `__proto__` is never a key of a storage: assigned to an object, it sets its prototype and not a property. */
+const isPrototypeKey = (key: PropertyKey): boolean => key === '__proto__';
+
 const describePath = (filepath: string, valuePath: StoragePath) =>
   valuePath.length === 0 ? filepath : `${filepath}#${valuePath.map(String).join('.')}`;
 
@@ -239,6 +249,10 @@ class StorageImpl<T extends object> implements Storage<T> {
 
   child<C extends object = Record<string, any>>(childPath: PropertyKey | StoragePath): Storage<C> {
     const relative = Array.isArray(childPath) ? childPath : [childPath];
+    if (relative.some(key => isPrototypeKey(key))) {
+      throw new TypeError(`${describePath(this.core.path, [...this.basePath, ...relative])} is not a path of a storage`);
+    }
+
     return new StorageImpl<C>(this.core, [...this.basePath, ...relative], this.manual);
   }
 
@@ -263,7 +277,7 @@ class StorageImpl<T extends object> implements Storage<T> {
         return undefined;
       }
 
-      current = (current as Record<PropertyKey, unknown>)[key];
+      current = ownValue(current, key);
     }
 
     return isObject(current) ? current : undefined;
@@ -273,10 +287,11 @@ class StorageImpl<T extends object> implements Storage<T> {
   private resolveForWrite(valuePath: StoragePath): object {
     let current: Record<PropertyKey, unknown> = this.core.root() as Record<PropertyKey, unknown>;
     for (const [index, key] of valuePath.entries()) {
-      let next = current[key];
+      let next = ownValue(current, key);
       if (next === undefined || next === null) {
         next = {};
-        current[key] = next;
+        // The paths of a storage have no `__proto__` key: child() refuses it.
+        Object.defineProperty(current, key, { value: next, writable: true, enumerable: true, configurable: true });
       } else if (!isObject(next)) {
         throw new TypeError(`${describePath(this.core.path, valuePath.slice(0, index + 1))} is not an object`);
       }
@@ -319,6 +334,10 @@ class StorageImpl<T extends object> implements Storage<T> {
 
     node.proxy = new Proxy(isArray ? [] : {}, {
       get: (_target, key) => {
+        if (isPrototypeKey(key)) {
+          return;
+        }
+
         const target = resolve();
         const value: unknown = Reflect.get(target, key);
         if (typeof key === 'symbol' || !isObject(value) || !Object.hasOwn(target, key)) {
@@ -339,11 +358,19 @@ class StorageImpl<T extends object> implements Storage<T> {
         return descriptor && !(isArray && key === 'length') ? { ...descriptor, configurable: true } : descriptor;
       },
       set: (_target, key, value) => {
+        if (isPrototypeKey(key)) {
+          throw new TypeError(`${describePath(this.core.path, [...valuePath, key])} is not a path of a storage`);
+        }
+
         const result = Reflect.set(this.resolveForWrite(valuePath), key, toRaw(value));
         changed();
         return result;
       },
       defineProperty: (_target, key, descriptor) => {
+        if (isPrototypeKey(key)) {
+          throw new TypeError(`${describePath(this.core.path, [...valuePath, key])} is not a path of a storage`);
+        }
+
         const result = Reflect.defineProperty(this.resolveForWrite(valuePath), key, {
           ...descriptor,
           ...('value' in descriptor ? { value: toRaw(descriptor.value) } : {}),
