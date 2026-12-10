@@ -1,11 +1,14 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import ejs from 'ejs';
 import { create as createMemFs } from 'mem-fs';
 import { type MemFsEditor, create as createEditor } from 'mem-fs-editor';
-import { afterEach, beforeEach, describe, expect, it } from 'expect-node';
+import { afterEach, beforeEach, describe, exnode, expect, it } from 'expect-node';
 import { createFormatEditor } from '@yeoman/format-editor';
 import {
+  type EjsData,
+  type EjsRenderOptions,
   compileTemplate,
   compiledTemplatePath,
   createEjsEditor,
@@ -138,6 +141,114 @@ describe('createEjsEditor', () => {
       writeTemplates({ 'image.png': png });
       await createEjsEditor(editor).renderAsync(template('image.png'), destination('image.png'), {});
       expect(editor.read(destination('image.png'), { raw: true })).toEqual(png);
+    });
+  });
+
+  describe('template cache', () => {
+    const format = createEjsFormat() as Required<ReturnType<typeof createEjsFormat>>;
+    /** A template with the format alone. Its path is in the folder of the test, so no other test shares its compilation. */
+    const file = (name: string, text: string) => ({
+      sourcePath: template(name),
+      destinationPath: destination(name),
+      to: output,
+      contents: Buffer.from(text),
+    });
+    const render = (name: string, text: string, data: EjsData = {}, options?: EjsRenderOptions) =>
+      format.render(file(name, text), data, options).contents;
+    const renderAsync = async (name: string, text: string, data: EjsData = {}, options?: EjsRenderOptions) => {
+      const { contents } = await format.renderAsync(file(name, text), data, options);
+      return contents;
+    };
+    let compile: ReturnType<typeof exnode.spyOn>;
+
+    beforeEach(() => {
+      compile = exnode.spyOn(ejs.Template.prototype, 'compile');
+    });
+
+    afterEach(() => {
+      compile.mockRestore();
+    });
+
+    it('compiles a template once for renders with different contexts', () => {
+      const text = '<%= this.name %> <%= name %>';
+      expect(render('a.txt', text, { name: 'data' }, { context: { name: 'first' } })).toBe('first data');
+      expect(render('a.txt', text, { name: 'data' }, { context: { name: 'second' } })).toBe('second data');
+      expect(compile).toHaveBeenCalledTimes(1);
+    });
+
+    it('shares the compilation of a template between render() and renderAsync()', async () => {
+      expect(render('a.txt', '<%= name %>', { name: 'sync' })).toBe('sync');
+      expect(await renderAsync('a.txt', '<%= name %>', { name: 'async' })).toBe('async');
+      expect(compile).toHaveBeenCalledTimes(1);
+    });
+
+    it('compiles a template again when its contents or options change', () => {
+      expect(render('a.txt', 'a <%= name %>', { name: 'data' })).toBe('a data');
+      expect(render('a.txt', 'b <%= name %>', { name: 'data' })).toBe('b data');
+      expect(render('a.txt', 'b <?= name ?>', { name: 'data' }, { delimiter: '?' })).toBe('b data');
+      expect(render('b.txt', 'b <%= name %>', { name: 'data' })).toBe('b data');
+      expect(render('a.txt', 'b <%= name %>', { name: 'data' })).toBe('b data');
+      expect(compile).toHaveBeenCalledTimes(4);
+    });
+
+    it('compiles a template again for another function option', () => {
+      const upper = (value: unknown) => String(value).toUpperCase();
+      const lower = (value: unknown) => String(value).toLowerCase();
+      expect(render('a.txt', '<%= name %>', { name: 'Data' }, { escape: upper })).toBe('DATA');
+      expect(render('a.txt', '<%= name %>', { name: 'Data' }, { escape: upper })).toBe('DATA');
+      expect(render('a.txt', '<%= name %>', { name: 'Data' }, { escape: lower })).toBe('data');
+      expect(compile).toHaveBeenCalledTimes(2);
+    });
+
+    it('compiles a template once whatever the options EJS does not read', () => {
+      const circular: { self?: unknown } = {};
+      circular.self = circular;
+      expect(render('a.txt', '<%= name %>', { name: 'data' }, { circular })).toBe('data');
+      expect(render('a.txt', '<%= name %>', { name: 'data' }, { other: 'value' })).toBe('data');
+      expect(compile).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps no context: each render has its own, a nested render included', () => {
+      const text = '<%= this.name %>|<%- nested() %>|<%= this.name %>';
+      const nested = () => render('a.txt', text, { nested: () => 'nested' }, { context: { name: 'inner' } });
+      expect(render('a.txt', text, { nested }, { context: { name: 'outer' } })).toBe('outer|inner|nested|inner|outer');
+      expect(render('a.txt', text, { nested: () => '' })).toBe('||');
+      expect(compile).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops the least recently used template past 2000', () => {
+      render('evicted.txt', 'evicted');
+      for (let index = 0; index < 2000; index += 1) {
+        render(`filler-${index}.txt`, `filler ${index}`);
+      }
+
+      render('filler-1999.txt', 'filler 1999');
+      render('evicted.txt', 'evicted');
+      expect(compile).toHaveBeenCalledTimes(2002);
+    });
+
+    it('compiles a template at each render in the async mode', async () => {
+      const text = '<%= await name %>';
+      expect(await renderAsync('a.txt', text, { name: Promise.resolve('x') }, { async: true })).toBe('x');
+      expect(await renderAsync('a.txt', text, { name: Promise.resolve('x') }, { async: true })).toBe('x');
+      expect(compile).toHaveBeenCalledTimes(2);
+    });
+
+    it('leaves the deprecated scope option to EJS, which applies it and warns', () => {
+      const warn = exnode.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        expect(render('a.txt', '<%= this.name %>', {}, { scope: { name: 'scope' } })).toBe('scope');
+        expect(warn).toHaveBeenCalledWith('`scope` option is deprecated and will be removed in future EJS');
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('does not compile the compiled file of a template', () => {
+      writeTemplates({ 'a.txt': '<%= name %>', 'a.txt.cjs': compiledModule("with (locals) { return 'compiled ' + name; }") });
+      createEjsEditor(editor, { compiledTemplates: true }).render(template('a.txt'), destination('a.txt'), { name: 'x' });
+      expect(editor.read(destination('a.txt'))).toBe('compiled x');
+      expect(compile).not.toHaveBeenCalled();
     });
   });
 

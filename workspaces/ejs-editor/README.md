@@ -33,6 +33,7 @@ As mem-fs-editor's `copyTpl()` does:
 - The destination path is rendered too when it has the EJS opening delimiter, and loses a `.ejs` extension unless the destination given ends with `.ejs`.
 - Binary files are copied as they are.
 - `render()` refuses the async mode; `renderAsync()` renders with it when `renderOptions.async` is set.
+- A template is compiled once for the renders of the same contents with the same EJS options, in every format of the process: up to 2000 compiled templates are kept, the least recently used dropped first. `renderOptions.context` is applied at each render, so renders with different contexts share a compilation. The async mode, and the deprecated `scope` option, compile at each render, as `ejs.render()` does.
 
 Options: `createEjsEditor(editor, { renderOptions })`, or `createEjsFormat({ renderOptions })`, for every render, and `{ renderOptions }` in each call, over them.
 

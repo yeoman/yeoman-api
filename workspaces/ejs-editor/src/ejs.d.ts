@@ -12,6 +12,8 @@ declare module 'ejs' {
 
   class Template {
     constructor(text: string, options?: Options);
+    /** The options the template is compiled with, EJS's defaults applied. Not documented by EJS. */
+    opts: Options;
     source: string;
     compile(): unknown;
   }
