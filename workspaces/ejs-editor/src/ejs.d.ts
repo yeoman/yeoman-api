@@ -22,6 +22,19 @@ declare module 'ejs' {
 
   function escapeXML(value: unknown): string;
 
-  const ejs: { Template: typeof Template; render: typeof render; escapeXML: typeof escapeXML };
+  /**
+   * The templates EJS compiles with its `cache` option, by filename. Read by EJS at each use, so it can be replaced. EJS
+   * calls `set` only for a filename `get` gives nothing for.
+   */
+  type Cache = { get(filename: string): ((data: Data) => string) | undefined; set?(filename: string, render: unknown): void };
+
+  const ejs: {
+    Template: typeof Template;
+    render: typeof render;
+    escapeXML: typeof escapeXML;
+    cache: Cache;
+    /** Reads the file of a template or an include. */
+    fileLoader(filename: string): string | Buffer;
+  };
   export default ejs;
 }

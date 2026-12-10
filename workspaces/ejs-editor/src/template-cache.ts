@@ -79,9 +79,27 @@ export const renderTemplate = (text: string, data: Data, options: RenderOptions)
   const cached = getCachedTemplate(text, options);
   const previousContext = cached.options.context;
   cached.options.context = options.context;
+  // An include is compiled by EJS at each call. With its `cache` option, EJS asks `ejs.cache` for the include first: for
+  // the time of the render, it is given one rendering the include through this cache, with the options of the render and
+  // the include's filename, as EJS compiles it. Left to EJS with an `includer`, which can give the include's text.
+  const includesCached = typeof options.includer !== 'function';
+  const previousCacheOption = cached.options.cache;
+  const previousCache = ejs.cache;
+  if (includesCached) {
+    cached.options.cache = true;
+    ejs.cache = {
+      get: (filename: string) => (includeData: Data) =>
+        renderTemplate(String(ejs.fileLoader(filename)).replace(/^\uFEFF/, ''), includeData, { ...options, filename }) as string,
+    };
+  }
+
   try {
     return cached.render(data);
   } finally {
     cached.options.context = previousContext;
+    if (includesCached) {
+      cached.options.cache = previousCacheOption;
+      ejs.cache = previousCache;
+    }
   }
 };

@@ -216,6 +216,41 @@ describe('createEjsEditor', () => {
       expect(compile).toHaveBeenCalledTimes(1);
     });
 
+    it('compiles an include once, with the context and the data of each render', () => {
+      writeTemplates({
+        'part.ejs': '<%= this.name %> <%= name %> <%= extra %>',
+        'nested.ejs': '[<%- include("part", { extra: "nested" }) %>]',
+      });
+      const text = '<%- include("part", { extra: "x" }) %>|<%- include("nested") %>';
+      expect(render('a.txt', text, { name: 'first' }, { context: { name: 'one' } })).toBe('one first x|[one first nested]');
+      expect(render('a.txt', text, { name: 'second' }, { context: { name: 'two' } })).toBe('two second x|[two second nested]');
+      expect(render('b.txt', '<%- include("part", { extra: "b" }) %>', { name: 'third' })).toBe(' third b');
+      // a.txt, b.txt, part.ejs and nested.ejs.
+      expect(compile).toHaveBeenCalledTimes(4);
+    });
+
+    it('compiles an include again when its contents or options change', () => {
+      writeTemplates({ 'part.ejs': 'a <%= name %>' });
+      expect(render('a.txt', '<%- include("part") %>', { name: 'x' })).toBe('a x');
+      writeTemplates({ 'part.ejs': 'b <%= name %>' });
+      expect(render('a.txt', '<%- include("part") %>', { name: 'x' })).toBe('b x');
+      writeTemplates({ 'part.ejs': 'b <?= name ?>' });
+      expect(render('a.txt', '<?- include("part") ?>', { name: 'x' }, { delimiter: '?' })).toBe('b x');
+      expect(compile).toHaveBeenCalledTimes(5);
+    });
+
+    it('leaves the includes to EJS with an includer, and restores the EJS cache', () => {
+      const { cache } = ejs;
+      const includer = () => ({ template: 'from includer <%= name %>' });
+      expect(render('a.txt', '<%- include("part") %>', { name: 'x' }, { includer })).toBe('from includer x');
+      expect(render('a.txt', '<%- include("part") %>', { name: 'x' }, { includer })).toBe('from includer x');
+      expect(compile).toHaveBeenCalledTimes(3);
+      expect(ejs.cache).toBe(cache);
+      writeTemplates({ 'part.ejs': 'part' });
+      expect(() => render('a.txt', '<%- include("part") %><% throw new Error("failed") %>')).toThrow('failed');
+      expect(ejs.cache).toBe(cache);
+    });
+
     it('drops the least recently used template past 2000', () => {
       render('evicted.txt', 'evicted');
       for (let index = 0; index < 2000; index += 1) {
