@@ -5,7 +5,7 @@
 
 > A mem-fs-editor with typed render and merge editors
 
-Editors of formats over a mem-fs-editor, typed by the data they render and the value they merge. A format is a few functions. `mem-fs` and `mem-fs-editor` are peer dependencies.
+Editors of formats over a mem-fs-editor, typed by the data they render and the value they merge. A format is a few functions. `mem-fs-editor` is a peer dependency, and so is `mem-fs`, optionally: only its types are used, and the store is the one of whoever creates it.
 
 - `RenderEditor`: `render()` and `renderAsync()`, which render templates to their destinations.
 - `MergeEditor`: `merge()`, which merges a value into a file.

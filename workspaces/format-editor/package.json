@@ -44,8 +44,13 @@
     "mem-fs-editor": "^12.0.8"
   },
   "peerDependencies": {
-    "mem-fs": "^4.0.0",
+    "mem-fs": ">=4.0.0",
     "mem-fs-editor": "^12.0.0"
+  },
+  "peerDependenciesMeta": {
+    "mem-fs": {
+      "optional": true
+    }
   },
   "engines": {
     "node": "20 || >=22"
