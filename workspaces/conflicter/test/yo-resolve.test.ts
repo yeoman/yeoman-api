@@ -77,7 +77,14 @@ describe('YoResolve', () => {
       const yoResolve = new YoResolve({ yoResolveFileName: 'sub' });
       assert.strictEqual(yoResolve.yoResolveFileName, 'sub');
       assert.strictEqual(await yoResolve.getStatusForFile(rootToSkipFile), undefined);
-      assert.ok(!yoResolve.groupedYoResolve.has(slash(yoResolveRoot)));
+      assert.strictEqual(yoResolve.groupedYoResolve.get(slash(yoResolveRoot)), null);
+    });
+
+    it('should look for the .yo-resolve file of each folder of the file once, from its folder', async () => {
+      const yoResolve = new YoResolve();
+      assert.strictEqual(await yoResolve.getStatusForFile(noResolveFile), undefined);
+      assert.ok(!yoResolve.groupedYoResolve.has(slash(noResolveFile)));
+      assert.strictEqual(yoResolve.groupedYoResolve.get(slash(path.join(__dirname, 'fixtures'))), null);
     });
   });
 
