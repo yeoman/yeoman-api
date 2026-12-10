@@ -338,6 +338,16 @@ describe('createEjsEditor', () => {
       expect(renderCompiledTemplate(template('a.txt'), { a: 1 }, options)).toBe('1');
     });
 
+    it('writes the options with the characters that could end the code escaped', () => {
+      const options = { openDelimiter: '[', closeDelimiter: '/' };
+      const compiled = compileTemplate('[%= a %/', options);
+      expect(compiled).toContain('module.exports.options = {');
+      expect(compiled).toContain(String.raw`"openDelimiter":"[","closeDelimiter":"\u002f"`);
+      expect(compiled.slice(compiled.indexOf('module.exports.options'))).not.toMatch(/[<>/\u2028\u2029]/);
+      writeTemplates({ 'a.txt': 'x', 'a.txt.cjs': compiled });
+      expect(renderCompiledTemplate(template('a.txt'), { a: 1 }, options)).toBe('1');
+    });
+
     it('refuses a render with other EJS options than the compiled file', () => {
       writeTemplates({ 'a.txt': 'x', 'a.txt.cjs': compileTemplate('<?= a ?>', { delimiter: '?' }) });
       expect(() => renderCompiledTemplate(template('a.txt'), { a: 1 })).toThrow(

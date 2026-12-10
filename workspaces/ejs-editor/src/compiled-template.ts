@@ -43,6 +43,13 @@ const getCompileOptions = (options: CompileTemplateOptions): CompileTemplateOpti
 };
 
 /**
+ * JSON written into code with the characters JSON leaves as they are, which could end the code's context (`</script>`) or
+ * a line (U+2028, U+2029), escaped.
+ */
+const toCode = (value: unknown): string =>
+  JSON.stringify(value).replaceAll(/[<>/\u2028\u2029]/g, char => `\\u${char.codePointAt(0)!.toString(16).padStart(4, '0')}`);
+
+/**
  * The compiled file of a template: the CommonJS module next to it, `<template>.cjs`.
  */
 export const compiledTemplatePath = (templatePath: string): string => `${templatePath}.cjs`;
@@ -57,7 +64,7 @@ export const compileTemplate = (text: string, options: CompileTemplateOptions = 
   const template = new ejs.Template(text, { ...options, compileDebug: false, client: false });
   template.compile();
   const localsName = options.localsName ?? 'locals';
-  const compiledWith = JSON.stringify(getCompileOptions(options));
+  const compiledWith = toCode(getCompileOptions(options));
   return `module.exports = function (${localsName}, escapeFn, include) {\n${template.source}\n};\nmodule.exports.options = ${compiledWith};\n`;
 };
 
