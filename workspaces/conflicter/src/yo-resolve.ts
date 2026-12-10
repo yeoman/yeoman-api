@@ -18,7 +18,8 @@ const eachFolder = function* (folder: string) {
 };
 
 export class YoResolve {
-  groupedYoResolve = new Map<string, Map<Minimatch, string>>();
+  /** The patterns of the .yo-resolve file of each folder looked up, null for a folder without one. */
+  groupedYoResolve = new Map<string, Map<Minimatch, string> | null>();
   readonly yoResolveFileName: string;
 
   constructor(options?: { yoResolveFileName?: string }) {
@@ -26,7 +27,7 @@ export class YoResolve {
   }
 
   async getStatusForFile(filePath: string): Promise<ConflicterStatus | undefined> {
-    for (const folder of eachFolder(slash(filePath))) {
+    for (const folder of eachFolder(dirname(slash(filePath)))) {
       const map = await this.getMapForFolder(folder);
       if (map) {
         for (const [pattern, value] of map) {
@@ -82,6 +83,7 @@ export class YoResolve {
       // Ignore errors
     }
 
+    this.groupedYoResolve.set(folder, null);
     return undefined;
   }
 }
