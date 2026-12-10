@@ -333,11 +333,43 @@ describe('createEjsEditor', () => {
 
   describe('compileTemplate', () => {
     it('compiles with the EJS options', () => {
+      const options = { delimiter: '?', localsName: 'data', _with: false };
+      writeTemplates({ 'a.txt': 'x', 'a.txt.cjs': compileTemplate('<?= data.a ?>', options) });
+      expect(renderCompiledTemplate(template('a.txt'), { a: 1 }, options)).toBe('1');
+    });
+
+    it('refuses a render with other EJS options than the compiled file', () => {
+      writeTemplates({ 'a.txt': 'x', 'a.txt.cjs': compileTemplate('<?= a ?>', { delimiter: '?' }) });
+      expect(() => renderCompiledTemplate(template('a.txt'), { a: 1 })).toThrow(
+        `Template ${template('a.txt')} is rendered with other EJS options than its compiled file: delimiter "%" (compiled with "?")`,
+      );
+      expect(() =>
+        createEjsEditor(editor, { compiledTemplates: true, renderOptions: { rmWhitespace: true, delimiter: '?' } }).render(
+          template('a.txt'),
+          destination('a.txt'),
+          { a: 1 },
+        ),
+      ).toThrow('rmWhitespace true (compiled with false)');
+      expect(renderCompiledTemplate(template('a.txt'), { a: 1 }, { delimiter: '?', context: {}, root: templates })).toBe('1');
+    });
+
+    it('takes a compiled file without its options as compiled with the EJS defaults', () => {
+      writeTemplates({ 'a.txt': 'x', 'a.txt.cjs': compiledModule("with (locals) { return 'compiled ' + a; }") });
+      expect(renderCompiledTemplate(template('a.txt'), { a: 1 }, { strict: false, localsName: 'locals' })).toBe('compiled 1');
+      expect(() => renderCompiledTemplate(template('a.txt'), { a: 1 }, { strict: true })).toThrow(
+        '_with false (compiled with true), strict true (compiled with false)',
+      );
+    });
+
+    it('checks the EJS options of the includes', () => {
       writeTemplates({
         'a.txt': 'x',
-        'a.txt.cjs': compileTemplate('<?= data.a ?>', { delimiter: '?', localsName: 'data', _with: false }),
+        'a.txt.cjs': compileTemplate('<?- include("b") ?>', { delimiter: '?' }),
+        'b.ejs.cjs': compiledModule("return 'b';"),
       });
-      expect(renderCompiledTemplate(template('a.txt'), { a: 1 })).toBe('1');
+      expect(() => renderCompiledTemplate(template('a.txt'), {}, { delimiter: '?' })).toThrow(
+        `Template ${template('b.ejs')} is rendered with other EJS options than its compiled file: delimiter "?" (compiled with "%")`,
+      );
     });
 
     it('finds the compiled file of a template', () => {
