@@ -250,6 +250,22 @@ describe('createEjsEditor', () => {
       expect(editor.read(destination('a.txt'))).toBe('compiled x');
       expect(compile).not.toHaveBeenCalled();
     });
+
+    it('renders the compiled file of a template before the template cache', async () => {
+      writeTemplates({ 'a.txt': '<%= name %>' });
+      createEjsEditor(editor).render(template('a.txt'), destination('ejs.txt'), { name: 'x' });
+      expect(compile).toHaveBeenCalledTimes(1);
+
+      // The template is in the cache when its compiled file is written.
+      writeTemplates({ 'a.txt.cjs': compiledModule("with (locals) { return 'compiled ' + name; }") });
+      const ejsEditor = createEjsEditor(editor, { compiledTemplates: true });
+      ejsEditor.render(template('a.txt'), destination('compiled.txt'), { name: 'x' });
+      await ejsEditor.renderAsync(template('a.txt'), destination('compiled-async.txt'), { name: 'x' });
+      expect(editor.read(destination('ejs.txt'))).toBe('x');
+      expect(editor.read(destination('compiled.txt'))).toBe('compiled x');
+      expect(editor.read(destination('compiled-async.txt'))).toBe('compiled x');
+      expect(compile).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('compiledTemplates', () => {
