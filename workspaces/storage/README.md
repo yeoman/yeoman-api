@@ -21,6 +21,8 @@ pkg.value.scripts.build = 'tsc'; // written to package.json in the store
 const config = pkg.child('config');
 config.value.port = 8080; // creates `config` when missing
 
+pkg.merge({ scripts: { test: 'exnode' } }); // merged at every level, written once
+
 pkg.batch(value => {
   value.name = 'app';
   value.version = '1.0.0';
@@ -35,6 +37,7 @@ pkg.batch(value => {
 - `format.parse({ path, contents })`: the value of the file, `contents` being a `Buffer`.
 - `format.stringify(value)`: the contents of the file, a string or a `Buffer`. It is called with the value alone: a format with options is given with them applied.
 - `format.empty()`: the value of a file that doesn't exist, `{}` by default.
+- `format.mergeValue(current, value)`: the value of the file with a value merged, for `merge()`, which may be `current`, changed. Without it, plain objects are merged at every level.
 
 `parse` and `stringify` are optional in the type, as in a merge format, and both needed: `createStorage()` throws without one.
 
@@ -51,15 +54,17 @@ The storage has:
 - `value`: the proxy of the value.
 - `child(path)`: a storage on a key, or on a path given as an array of keys, sharing the file and its cache.
 - `snapshot()`: a detached copy of the value.
+- `merge(value)`: merges a value into the value of the file and writes it once, with the `mergeValue` of the format, or plain objects merged at every level, any other value, an array included, replacing the current one, and an undefined one keeping it. The value merged is the one the format takes, as the lines to add to a file, when it is no part of the value of the file. A child storage merges into the object of its path, at every level, without the `mergeValue` of the format, which merges the value of the file.
 - `batch(callback)`: runs `callback(value)` and writes the file once.
 - `flush()`: writes the changes not written yet.
 
 ## Behavior
 
+- **`merge()` and a format editor.** `merge()` of a format editor of `@yeoman/format-editor` parses the file at each call. `merge()` of a storage, given the same format, gives the same file and keeps its value: a file merged into many times is parsed once.
 - **One value per file.** Storages of the same store, file and format share the value and its cache, whichever editor created them, so the file is parsed once after each write.
 - **Someone else writing the file.** The storage compares the contents of the file in the store with the ones it read or wrote, by identity: mem-fs-editor gives a file new contents on every write that changes it, and so does a pipeline transform assigning `file.contents`. Other contents are parsed again, and the changes not written yet (in a batch or with `'manual'`) are dropped. No listener is used: the store's `'change'` event is not emitted when a transform changes the contents of a file.
 - **Path-based proxies.** A proxy resolves its object from the current value on every access, so a proxy taken before someone else wrote the file follows the file afterwards. If the object at its path changed between an array and an object, the former proxy throws, and the storage gives a new one.
-- **Own values only.** A path follows the own properties of the objects of the file: an inherited one, as `toString` or `constructor`, is read as missing and written as a property of the file. `__proto__` is no key of a storage: `child()` refuses it in a path, and a proxy gives none and refuses to set it. So a path or a key coming from a file cannot reach `Object.prototype`.
+- **Own values only.** A path follows the own properties of the objects of the file: an inherited one, as `toString` or `constructor`, is read as missing and written as a property of the file. `__proto__` is no key of a storage: `child()` refuses it in a path, a proxy gives none and refuses to set it, and `merge()` ignores one in the value merged. So a path or a key coming from a file cannot reach `Object.prototype`.
 - **Assigning a proxy** stores the object it stands for, and so does a proxy inside an array or a plain object assigned, at any depth: it is replaced by its object in the value given. Other values are stored by reference, not copied: a change made to one afterwards, not through the storage, is in the value but is written with the next change only, so make such changes in a `batch()`.
 - **Arrays.** `push`, `splice` and the other array methods work; with `'mutation'`, each element they change is a write, so use `batch()` for several.
 

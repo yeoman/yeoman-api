@@ -1,21 +1,32 @@
 import path from 'node:path';
 
 /**
- * How a storage reads and writes its file: the `parse`, `stringify` and `empty` of a merge format of
+ * A value merged into another: every property optional, at every level.
+ */
+export type StorageMergeValue<T> = T extends unknown[] ? T : T extends object ? { [Key in keyof T]?: StorageMergeValue<T[Key]> } : T;
+
+/**
+ * How a storage reads and writes its file: the `parse`, `stringify`, `empty` and `mergeValue` of a merge format of
  * `@yeoman/format-editor`, so a merge format with `parse` and `stringify` is the format of a storage. Both are optional
  * as they are there, and needed here: a storage of a format without one throws.
+ * `Merged` is the value `merge()` takes, a part of the value of the file by default.
  */
-export type StorageFormat<T extends object> = {
+export type StorageFormat<T extends object, Merged = StorageMergeValue<T>> = {
   /** Converts the file to its value. */
   parse?: (file: { path: string; contents: Buffer }) => T;
   /** Converts the value to the contents of the file. */
   stringify?: (value: T) => string | Buffer;
   /** The value of a file that doesn't exist, `{}` by default. */
   empty?: () => T;
+  /**
+   * Merges a value into the value of the file, for `merge()`, and returns the new value, which may be the one given,
+   * changed. Without it, plain objects are merged at every level.
+   */
+  mergeValue?: (current: T, value: Merged) => T;
 };
 
 /** The format of a storage, with the functions it needs. */
-type StorageFormatFunctions<T extends object> = StorageFormat<T> & Required<Pick<StorageFormat<T>, 'parse' | 'stringify'>>;
+type StorageFormatFunctions<T extends object> = StorageFormat<T, any> & Required<Pick<StorageFormat<T, any>, 'parse' | 'stringify'>>;
 
 /**
  * The part of a mem-fs-editor the storage uses. Any copy of mem-fs-editor fits.
@@ -25,8 +36,8 @@ export type StorageEditor = {
   store: { get(filepath: string): { contents: Buffer | null } };
 };
 
-export type StorageOptions<T extends object> = {
-  format: StorageFormat<T>;
+export type StorageOptions<T extends object, Merged = StorageMergeValue<T>> = {
+  format: StorageFormat<T, Merged>;
   /**
    * When changes are written to the file:
    * - `'mutation'` (default): after each change, or at the end of `batch()`;
@@ -37,7 +48,7 @@ export type StorageOptions<T extends object> = {
 
 export type StoragePath = readonly PropertyKey[];
 
-export interface Storage<T extends object> {
+export interface Storage<T extends object, Merged = StorageMergeValue<T>> {
   /** The absolute path of the file. */
   readonly path: string;
   /**
@@ -49,6 +60,12 @@ export interface Storage<T extends object> {
   child<C extends object = Record<string, any>>(childPath: PropertyKey | StoragePath): Storage<C>;
   /** A detached copy of the current value. */
   snapshot(): T;
+  /**
+   * Merges a value into the value of the file, and writes it once: with the `mergeValue` of the format, or plain
+   * objects merged at every level, any other value replacing the current one and an undefined one keeping it.
+   * A child storage merges into the object of its path, at every level.
+   */
+  merge(value: Merged): void;
   /** Runs `callback` with the value, and writes the file once at the end. */
   batch(callback: (value: T) => void): void;
   /** Writes the changes not written yet. */
@@ -56,6 +73,36 @@ export interface Storage<T extends object> {
 }
 
 const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null;
+
+const isPlain = (value: object): boolean => {
+  if (Array.isArray(value)) {
+    return true;
+  }
+
+  const prototype = Object.getPrototypeOf(value) as unknown;
+  return prototype === Object.prototype || prototype === null;
+};
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> => isObject(value) && !Array.isArray(value) && isPlain(value);
+
+/**
+ * `source` merged into `target`, as a new value: plain objects are merged at every level, any other value of `source`
+ * (an array included) replaces the target's, and an undefined one keeps it. A `__proto__` key of `source` is ignored.
+ */
+const deepMerge = (target: unknown, source: unknown): unknown => {
+  if (!isPlainObject(target) || !isPlainObject(source)) {
+    return source === undefined ? target : source;
+  }
+
+  const merged: Record<string, unknown> = { ...target };
+  for (const [key, value] of Object.entries(source)) {
+    if (key !== '__proto__') {
+      merged[key] = deepMerge(Object.hasOwn(merged, key) ? merged[key] : undefined, value);
+    }
+  }
+
+  return merged;
+};
 
 /**
  * The value of a file, shared by every storage of the same store, file and format.
@@ -103,6 +150,18 @@ class Core<T extends object> {
     return this.value!;
   }
 
+  /** Merges a value into the value of the file, with the format, or `deepMerge()`. */
+  merge(value: unknown, manual: boolean): void {
+    const current = this.root();
+    const merged = this.format.mergeValue ? this.format.mergeValue(current, value) : deepMerge(current, value);
+    if (!isObject(merged)) {
+      throw new TypeError(`${this.path} is not an object`);
+    }
+
+    this.value = merged as T;
+    this.changed(manual);
+  }
+
   changed(manual: boolean): void {
     this.dirty = true;
     if (!manual && this.batchDepth === 0) {
@@ -142,9 +201,9 @@ class Core<T extends object> {
   }
 }
 
-const cores = new WeakMap<object, Map<string, Map<StorageFormat<any>, Core<any>>>>();
+const cores = new WeakMap<object, Map<string, Map<StorageFormat<any, any>, Core<any>>>>();
 
-const getCore = <T extends object>(editor: StorageEditor, filepath: string, format: StorageFormat<T>): Core<T> => {
+const getCore = <T extends object>(editor: StorageEditor, filepath: string, format: StorageFormat<T, any>): Core<T> => {
   if (!format.parse || !format.stringify) {
     throw new Error('createStorage() needs a format with `parse` and `stringify`');
   }
@@ -174,15 +233,6 @@ type ProxyNode = { proxy: object; isArray: boolean; children: Map<PropertyKey, P
 
 /** The raw objects of the proxies, so assigning a proxy stores its object. */
 const rawObjects = new WeakMap<object, () => object | undefined>();
-
-const isPlain = (value: object): boolean => {
-  if (Array.isArray(value)) {
-    return true;
-  }
-
-  const prototype = Object.getPrototypeOf(value) as unknown;
-  return prototype === Object.prototype || prototype === null;
-};
 
 /**
  * The value to store for a value given: the object a proxy stands for, at any depth of the arrays and plain objects
@@ -226,7 +276,7 @@ const isPrototypeKey = (key: PropertyKey): boolean => key === '__proto__';
 const describePath = (filepath: string, valuePath: StoragePath) =>
   valuePath.length === 0 ? filepath : `${filepath}#${valuePath.map(String).join('.')}`;
 
-class StorageImpl<T extends object> implements Storage<T> {
+class StorageImpl<T extends object, Merged = StorageMergeValue<T>> implements Storage<T, Merged> {
   private readonly core: Core<any>;
   private readonly basePath: StoragePath;
   private readonly manual: boolean;
@@ -259,6 +309,19 @@ class StorageImpl<T extends object> implements Storage<T> {
   snapshot(): T {
     const value = this.resolve(this.basePath);
     return structuredClone(value ?? {}) as T;
+  }
+
+  merge(value: Merged): void {
+    const raw = toRaw(value);
+    if (this.basePath.length === 0) {
+      this.core.merge(raw, this.manual);
+      return;
+    }
+
+    // The format merges the value of the file: a child merges into the object of its path.
+    const merged = deepMerge(this.resolve(this.basePath) ?? {}, raw);
+    (this.resolveForWrite(this.basePath.slice(0, -1)) as Record<PropertyKey, unknown>)[this.basePath.at(-1)!] = merged;
+    this.core.changed(this.manual);
   }
 
   batch(callback: (value: T) => void): void {
@@ -399,11 +462,11 @@ class StorageImpl<T extends object> implements Storage<T> {
  *
  * Storages of the same store, file and format share the value and its cache, whichever editor created them.
  */
-export function createStorage<T extends object = Record<string, any>>(
+export function createStorage<T extends object = Record<string, any>, Merged = StorageMergeValue<T>>(
   editor: StorageEditor,
   filepath: string,
-  { format, persist = 'mutation' }: StorageOptions<T>,
-): Storage<T> {
+  { format, persist = 'mutation' }: StorageOptions<T, Merged>,
+): Storage<T, Merged> {
   const core = getCore(editor, path.resolve(filepath), format);
-  return new StorageImpl<T>(core, [], persist === 'manual');
+  return new StorageImpl<T, Merged>(core, [], persist === 'manual');
 }

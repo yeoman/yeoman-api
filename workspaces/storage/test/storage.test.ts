@@ -331,6 +331,115 @@ describe('createStorage', () => {
     });
   });
 
+  describe('merge', () => {
+    it('merges plain objects at every level, and writes the file once', () => {
+      let writes = 0;
+      const format: StorageFormat<Record<string, any>> = {
+        ...json,
+        stringify(value) {
+          writes++;
+          return json.stringify!(value);
+        },
+      };
+      editor.write(filepath, '{"a":{"b":1,"list":[1]},"c":1}');
+      const storage = createStorage(editor, filepath, { format });
+      storage.merge({ a: { d: 2, list: [2] }, c: undefined, ['__proto__' as string]: { polluted: true } });
+      expect(read()).toEqual({ a: { b: 1, d: 2, list: [2] }, c: 1 });
+      expect(writes).toBe(1);
+      expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+      expect(storage.value.a.d).toBe(2);
+    });
+
+    it('merges into the empty value of a missing file', () => {
+      const storage = createStorage(editor, filepath, { format: { ...json, empty: () => ({ version: 1 }) } });
+      storage.merge({ a: 1 });
+      expect(read()).toEqual({ version: 1, a: 1 });
+    });
+
+    it('merges with the mergeValue of the format, a value which is no part of the value of the file', () => {
+      type Change = { add?: string[]; remove?: string[] };
+      let parses = 0;
+      const lines: StorageFormat<string[], Change> = {
+        parse({ contents }) {
+          parses++;
+          return contents.toString().split('\n');
+        },
+        stringify: value => value.join('\n'),
+        mergeValue: (current, { add = [], remove = [] }) => [...current.filter(line => !remove.includes(line)), ...add],
+      };
+      editor.write(filepath, 'a\nb');
+      const storage = createStorage(editor, filepath, { format: lines });
+      storage.merge({ add: ['c'], remove: ['a'] });
+      storage.merge({ add: ['d'] });
+      expect(editor.read(filepath)).toBe('b\nc\nd');
+      expect([...storage.value]).toEqual(['b', 'c', 'd']);
+      // The value is kept: the file is parsed once.
+      expect(parses).toBe(1);
+    });
+
+    it('merges a value the format changes, which is not a plain object', () => {
+      class Document {
+        lines: string[] = [];
+      }
+
+      const format: StorageFormat<Document, string> = {
+        parse: ({ contents }) => Object.assign(new Document(), { lines: contents.toString().split('\n') }),
+        stringify: document => document.lines.join('\n'),
+        empty: () => new Document(),
+        mergeValue(document, line) {
+          document.lines.push(line);
+          return document;
+        },
+      };
+      const storage = createStorage(editor, filepath, { format });
+      storage.merge('a');
+      storage.merge('b');
+      expect(editor.read(filepath)).toBe('a\nb');
+    });
+
+    it('throws for a mergeValue which gives no object', () => {
+      const format = { ...json, mergeValue: () => 1 as unknown as Record<string, any> };
+      expect(() => createStorage(editor, filepath, { format }).merge({})).toThrow(`${filepath} is not an object`);
+    });
+
+    it('stores the objects of the proxies of the value merged', () => {
+      editor.write(filepath, '{"a":{"b":1}}');
+      const storage = createStorage(editor, filepath, { format: json });
+      storage.merge({ c: [storage.value.a] });
+      storage.value.a = { b: 2 };
+      expect(read()).toEqual({ a: { b: 2 }, c: [{ b: 1 }] });
+    });
+
+    it('writes on flush with manual', () => {
+      editor.write(filepath, '{"a":1}');
+      const storage = createStorage(editor, filepath, { format: json, persist: 'manual' });
+      storage.merge({ b: 2 });
+      expect(read()).toEqual({ a: 1 });
+      storage.flush();
+      expect(read()).toEqual({ a: 1, b: 2 });
+    });
+
+    it('writes once at the end of a batch', () => {
+      const storage = createStorage(editor, filepath, { format: json });
+      storage.batch(value => {
+        storage.merge({ a: { b: 1 } });
+        expect(editor.exists(filepath)).toBe(false);
+        value.a.c = 2;
+      });
+      expect(read()).toEqual({ a: { b: 1, c: 2 } });
+    });
+
+    it('merges into the object of the path of a child, without the mergeValue of the format', () => {
+      const format: StorageFormat<Record<string, any>> = { ...json, mergeValue: () => ({ format: true }) };
+      editor.write(filepath, '{"a":{"b":{"c":1}}}');
+      const storage = createStorage(editor, filepath, { format });
+      storage.child(['a', 'b']).merge({ d: 2 });
+      storage.child(['x', 'y']).merge({ z: 1 });
+      storage.child('list').merge({ e: 3 });
+      expect(read()).toEqual({ a: { b: { c: 1, d: 2 } }, x: { y: { z: 1 } }, list: { e: 3 } });
+    });
+  });
+
   describe('the prototype of the objects', () => {
     const polluted = () => Object.keys(Object.prototype);
 
@@ -353,7 +462,7 @@ describe('createStorage', () => {
 
     it('writes an inherited key as a value of the file', () => {
       const storage = createStorage(editor, filepath, { format: json });
-      storage.child('toString').value.a = 1;
+      storage.child('toString').merge({ a: 1 });
       expect(read()).toEqual({ toString: { a: 1 } });
       expect(Object.prototype.toString.call({})).toBe('[object Object]');
     });
@@ -371,6 +480,14 @@ describe('createStorage', () => {
       );
       expect(polluted()).toEqual([]);
       expect(Object.getPrototypeOf(value)).toBe(Object.prototype);
+    });
+
+    it('keeps a __proto__ key of the file, without merging one', () => {
+      editor.write(filepath, '{"__proto__":{"a":1},"b":1}');
+      const storage = createStorage(editor, filepath, { format: json });
+      storage.merge(JSON.parse('{"__proto__":{"polluted":true},"c":1}') as Record<string, any>);
+      expect(polluted()).toEqual([]);
+      expect(editor.read(filepath)).toBe('{"__proto__":{"a":1},"b":1,"c":1}\n');
     });
   });
 
