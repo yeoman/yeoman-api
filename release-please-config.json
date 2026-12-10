@@ -29,7 +29,9 @@
       "bump-minor-pre-major": true
     },
     "workspaces/storage": {
-      "component": "@yeoman/storage"
+      "component": "@yeoman/storage",
+      "initial-version": "0.1.0",
+      "bump-minor-pre-major": true
     },
     "workspaces/namespace": {
       "component": "@yeoman/namespace"
