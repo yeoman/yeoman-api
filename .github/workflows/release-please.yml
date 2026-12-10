@@ -19,6 +19,7 @@ on:
           - workspaces/file-util
           - workspaces/format-editor
           - workspaces/namespace
+          - workspaces/storage
           - workspaces/transform
           - workspaces/types
       dist-tag:
