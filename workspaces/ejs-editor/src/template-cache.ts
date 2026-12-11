@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import ejs from 'ejs';
+import ejs from './ejs-instance.ts';
 
 type Data = Record<string, unknown>;
 
@@ -64,6 +64,23 @@ const getCachedTemplate = (text: string, options: RenderOptions): CachedTemplate
   return cached;
 };
 
+/** The options of the render whose includes are rendered through this cache, while it renders. */
+let includeOptions: RenderOptions | undefined;
+
+// An include is compiled by EJS at each call. With its `cache` option, EJS asks `ejs.cache` for the include first: while
+// a template of this cache renders, it gets one rendering the include through this cache, with the options of the render
+// and the include's filename, as EJS compiles it. Else EJS compiles it, and `set` keeps nothing.
+ejs.cache = {
+  get(filename: string) {
+    const options = includeOptions;
+    return options
+      ? (includeData: Data) =>
+          renderTemplate(String(ejs.fileLoader(filename)).replace(/^\uFEFF/, ''), includeData, { ...options, filename }) as string
+      : undefined;
+  },
+  set() {},
+};
+
 /**
  * Render a template as `ejs.render()` does, compiling it once for the renders of the same text with the same options.
  * The `context` of each render is applied for the time of the call, so the cache keeps none.
@@ -73,33 +90,21 @@ export const renderTemplate = (text: string, data: Data, options: RenderOptions)
   // of another render: it is compiled at each render. `scope`, the deprecated name of `context`, is left to EJS, which
   // applies it and warns about it. Both are read as EJS reads them, as booleans.
   if (options.async || options.scope) {
-    return ejs.render(text, data, options);
+    // The `cache` of this EJS keeps nothing: the option would only give the includes of a render in progress.
+    return ejs.render(text, data, { ...options, cache: false });
   }
 
-  const cached = getCachedTemplate(text, options);
-  const previousContext = cached.options.context;
-  cached.options.context = options.context;
-  // An include is compiled by EJS at each call. With its `cache` option, EJS asks `ejs.cache` for the include first: for
-  // the time of the render, it is given one rendering the include through this cache, with the options of the render and
-  // the include's filename, as EJS compiles it. Left to EJS with an `includer`, which can give the include's text.
+  // The includes are left to EJS with an `includer`, which can give the include's text.
   const includesCached = typeof options.includer !== 'function';
-  const previousCacheOption = cached.options.cache;
-  const previousCache = ejs.cache;
-  if (includesCached) {
-    cached.options.cache = true;
-    ejs.cache = {
-      get: (filename: string) => (includeData: Data) =>
-        renderTemplate(String(ejs.fileLoader(filename)).replace(/^\uFEFF/, ''), includeData, { ...options, filename }) as string,
-    };
-  }
-
+  const cached = getCachedTemplate(text, includesCached ? { ...options, cache: true } : options);
+  const previousContext = cached.options.context;
+  const previousIncludeOptions = includeOptions;
+  cached.options.context = options.context;
+  includeOptions = includesCached ? options : undefined;
   try {
     return cached.render(data);
   } finally {
     cached.options.context = previousContext;
-    if (includesCached) {
-      cached.options.cache = previousCacheOption;
-      ejs.cache = previousCache;
-    }
+    includeOptions = previousIncludeOptions;
   }
 };

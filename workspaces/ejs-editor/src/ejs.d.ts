@@ -26,7 +26,7 @@ declare module 'ejs' {
    * The templates EJS compiles with its `cache` option, by filename. Read by EJS at each use, so it can be replaced. EJS
    * calls `set` only for a filename `get` gives nothing for.
    */
-  type Cache = { get(filename: string): ((data: Data) => string) | undefined; set?(filename: string, render: unknown): void };
+  type Cache = { get(filename: string): ((data: Data) => string) | undefined; set(filename: string, render: unknown): void };
 
   const ejs: {
     Template: typeof Template;

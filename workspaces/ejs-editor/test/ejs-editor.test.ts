@@ -1,11 +1,13 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import ejs from 'ejs';
+import { createRequire } from 'node:module';
+import sharedEjs from 'ejs';
 import { create as createMemFs } from 'mem-fs';
 import { type MemFsEditor, create as createEditor } from 'mem-fs-editor';
 import { afterEach, beforeEach, describe, exnode, expect, it } from 'expect-node';
 import { createFormatEditor } from '@yeoman/format-editor';
+import ejs, { loadEjsInstance } from '../src/ejs-instance.ts';
 import {
   type EjsData,
   type EjsRenderOptions,
@@ -239,16 +241,47 @@ describe('createEjsEditor', () => {
       expect(compile).toHaveBeenCalledTimes(5);
     });
 
-    it('leaves the includes to EJS with an includer, and restores the EJS cache', () => {
-      const { cache } = ejs;
+    it('leaves the includes to EJS with an includer', () => {
       const includer = () => ({ template: 'from includer <%= name %>' });
       expect(render('a.txt', '<%- include("part") %>', { name: 'x' }, { includer })).toBe('from includer x');
       expect(render('a.txt', '<%- include("part") %>', { name: 'x' }, { includer })).toBe('from includer x');
       expect(compile).toHaveBeenCalledTimes(3);
-      expect(ejs.cache).toBe(cache);
+    });
+
+    it('renders through an EJS of its own, leaving the EJS of the process as it is', () => {
+      const { cache } = sharedEjs;
+      const sharedCjs = createRequire(import.meta.url)('ejs') as typeof sharedEjs;
+      expect(ejs).not.toBe(sharedEjs);
+      expect(ejs).not.toBe(sharedCjs);
       writeTemplates({ 'part.ejs': 'part' });
-      expect(() => render('a.txt', '<%- include("part") %><% throw new Error("failed") %>')).toThrow('failed');
-      expect(ejs.cache).toBe(cache);
+      const nested = () => sharedEjs.render('<%- include("part") %>', {}, { filename: path.join(templates, 'a.txt') });
+      expect(render('a.txt', '<%- include("part") %>|<%- nested() %>', { nested })).toBe('part|part');
+      expect(sharedEjs.cache).toBe(cache);
+      expect(sharedCjs.cache).not.toBe(ejs.cache);
+    });
+
+    it('loads an EJS of its own, whether the EJS of the process is in the require cache or not', () => {
+      const require = createRequire(import.meta.url);
+      const id = require.resolve('ejs');
+      const shared = require('ejs') as typeof sharedEjs;
+      const entry = require.cache[id];
+      expect(loadEjsInstance()).not.toBe(shared);
+      expect(require.cache[id]).toBe(entry);
+      delete require.cache[id];
+      try {
+        expect(loadEjsInstance()).not.toBe(shared);
+        expect(require.cache[id]).toBe(undefined);
+      } finally {
+        require.cache[id] = entry;
+      }
+    });
+
+    it('gives no include of a render to EJS out of a render', () => {
+      writeTemplates({ 'part.ejs': 'part <%= name %>' });
+      const filename = path.join(templates, 'part.ejs');
+      expect(ejs.cache.get(filename)).toBe(undefined);
+      ejs.cache.set(filename, () => 'kept');
+      expect(ejs.cache.get(filename)).toBe(undefined);
     });
 
     it('drops the least recently used template past 2000', () => {

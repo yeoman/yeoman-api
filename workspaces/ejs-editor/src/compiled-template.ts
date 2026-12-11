@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import ejs from 'ejs';
+import ejs from './ejs-instance.ts';
 
 type TemplateData = Record<string, unknown>;
 type CompiledTemplate = (
