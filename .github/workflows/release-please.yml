@@ -27,7 +27,7 @@ on:
         required: true
         type: string
       branch:
-        description: Branch to publish from
+        description: Branch to publish from, or the git tag of a release whose publish failed
         required: true
         type: string
         default: main
@@ -98,25 +98,38 @@ jobs:
           name=$(node -p "require('./$WORKSPACE/package.json').name")
           version=$(node -p "require('./$WORKSPACE/package.json').version")
           tag="$name@$version"
-          if [ "$DIST_TAG" = latest ] && [ "$BRANCH" != main ]; then
-            echo "::error::The latest dist-tag is only published from main, $BRANCH needs another dist-tag"
-            exit 1
-          fi
           if [ -n "$(npm view "$tag" version 2>/dev/null)" ]; then
             echo "::error::$tag is already published"
             exit 1
           fi
+          # A release whose publish failed has its git tag and its GitHub release already: it is published from its tag.
+          released=false
           if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
-            echo "::error::The git tag $tag already exists"
+            if [ "$BRANCH" != "$tag" ]; then
+              echo "::error::The git tag $tag already exists: publish its release from the tag, with $tag as the branch"
+              exit 1
+            fi
+            tag_commit=$(git ls-remote origin "refs/tags/$tag^{}" | cut -f1)
+            tag_commit=${tag_commit:-$(git ls-remote origin "refs/tags/$tag" | cut -f1)}
+            if [ "$tag_commit" != "$(git rev-parse HEAD)" ]; then
+              echo "::error::The checkout is not the commit of the git tag $tag"
+              exit 1
+            fi
+            released=true
+          fi
+          if [ "$DIST_TAG" = latest ] && [ "$BRANCH" != main ] && [ "$released" != true ]; then
+            echo "::error::The latest dist-tag is only published from main, or from the git tag of its release, $BRANCH needs another dist-tag"
             exit 1
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "released=$released" >> "$GITHUB_OUTPUT"
       - run: npm install
       - run: npm test
       - name: Publish with provenance
         run: npm publish --workspace="$WORKSPACE" --tag "$DIST_TAG" --provenance --access public
       - name: Push the release tag
+        if: ${{ steps.release.outputs.released != 'true' }}
         env:
           TAG: ${{ steps.release.outputs.tag }}
         run: |
@@ -125,6 +138,7 @@ jobs:
           git tag -a "$TAG" -m "$TAG"
           git push origin "refs/tags/$TAG"
       - name: Create the GitHub release
+        if: ${{ steps.release.outputs.released != 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.release.outputs.tag }}
