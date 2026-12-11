@@ -8,16 +8,9 @@ import { type MemFsEditor, create as createEditor } from 'mem-fs-editor';
 import { afterEach, beforeEach, describe, exnode, expect, it } from 'expect-node';
 import { createFormatEditor } from '@yeoman/format-editor';
 import ejs, { loadEjsInstance } from '../src/ejs-instance.ts';
-import {
-  type EjsData,
-  type EjsRenderOptions,
-  compileTemplate,
-  compiledTemplatePath,
-  createEjsEditor,
-  createEjsFormat,
-  isCompiledTemplate,
-  renderCompiledTemplate,
-} from '../src/index.ts';
+import { type EjsData, type EjsRenderOptions, createEjsEditor, createEjsFormat } from '../src/index.ts';
+import { compileTemplate } from '../src/compile.ts';
+import { compiledTemplatePath, isCompiledTemplate, renderCompiledTemplate } from '../src/compiled-template.ts';
 
 const compiledModule = (body: string) => `module.exports = function (locals, escapeFn, include) {\n${body}\n};\n`;
 
