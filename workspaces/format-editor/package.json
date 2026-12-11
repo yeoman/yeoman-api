@@ -1,6 +1,6 @@
 {
   "name": "@yeoman/format-editor",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": false,
   "description": "A mem-fs-editor with typed render and merge editors (JSON included) for yeoman's generator/environment stack",
   "keywords": [
