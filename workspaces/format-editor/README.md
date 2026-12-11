@@ -13,7 +13,7 @@ Editors of formats over a mem-fs-editor, typed by the data they render and the v
 
 ```ts
 import { createFormatEditor } from '@yeoman/format-editor';
-import { createEjsFormat } from '@yeoman/ejs-editor';
+import { createEjsFormat } from '@yeoman/ejs-format';
 
 const files = createFormatEditor(store, {
   renderEditors: { '*.ejs': createEjsFormat() }, // by the template

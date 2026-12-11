@@ -45,7 +45,7 @@ version rather than whatever is globally installed.
 | `workspaces/conflicter`    | `@yeoman/conflicter`    | `tsc` | `exnode --coverage --forbid-only` |
 | `workspaces/namespace`     | `@yeoman/namespace`     | `tsc` | `exnode --coverage --forbid-only` |
 | `workspaces/format-editor` | `@yeoman/format-editor` | `tsc` | `exnode --coverage --forbid-only` |
-| `workspaces/ejs-editor`    | `@yeoman/ejs-editor`    | `tsc` | `exnode --coverage --forbid-only` |
+| `workspaces/ejs-format`    | `@yeoman/ejs-format`    | `tsc` | `exnode --coverage --forbid-only` |
 | `workspaces/transform`     | `@yeoman/transform`     | `tsc` | `exnode --coverage --forbid-only` |
 | `workspaces/types`         | `@yeoman/types`         | `tsc` | none — declarations only          |
 | `workspaces/eslint`        | `@yeoman/eslint`        | none  | none — config only                |

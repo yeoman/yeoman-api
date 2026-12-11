@@ -12,8 +12,8 @@
     "workspaces/conflicter": {
       "component": "@yeoman/conflicter"
     },
-    "workspaces/ejs-editor": {
-      "component": "@yeoman/ejs-editor",
+    "workspaces/ejs-format": {
+      "component": "@yeoman/ejs-format",
       "initial-version": "0.1.0",
       "bump-minor-pre-major": true
     },
