@@ -20,9 +20,9 @@ export type FormatFile = {
  */
 export type FormatResult = { path?: string; contents: string | Buffer };
 
-export type FormatRender<Data, Options> = (file: FormatFile, data: Data, options?: Options) => FormatResult;
+type FormatRender<Data, Options> = (file: FormatFile, data: Data, options?: Options) => FormatResult;
 
-export type AsyncFormatRender<Data, Options> = (file: FormatFile, data: Data, options?: Options) => FormatResult | Promise<FormatResult>;
+type AsyncFormatRender<Data, Options> = (file: FormatFile, data: Data, options?: Options) => FormatResult | Promise<FormatResult>;
 
 /**
  * A render format: how its templates are rendered.
@@ -269,7 +269,7 @@ export const createJsonEditor = <Value = Record<string, unknown>>(editor: Format
   new MergeEditor(editor, jsonFormat<Value>());
 
 /** The file name pattern of the built-in JSON merge editor, used when no other matches. */
-export const JSON_PATTERN = '*.json';
+const JSON_PATTERN = '*.json';
 
 type AnyRenderEditor = RenderEditor<any, any>;
 type AnyMergeEditor = MergeEditor<any, any, any>;
