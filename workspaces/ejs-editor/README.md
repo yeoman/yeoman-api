@@ -41,7 +41,8 @@ Options: `createEjsEditor(editor, { renderOptions })`, or `createEjsFormat({ ren
 
 With `compiledTemplates: true`, a template with a compiled file next to it on disk, `<template>.cjs`, is rendered by that file instead of EJS, so a package can publish its templates compiled.
 
-- The compiled file is a CommonJS module exporting the function EJS compiles the template to, `function (locals, escapeFn, include)`; `compileTemplate(text, options)` gives its contents.
+- The compiled file is a CommonJS module exporting the function EJS compiles the template to, `function (locals, escapeFn, include)`; `compileTemplate(text, options)` gives its contents, with the options it was compiled with.
+- The EJS options that change the compiled function (`localsName`, `_with`, `strict`, the delimiters and `rmWhitespace`) must be the same in the render: else the render throws, as the compiled function cannot apply them. A compiled file without its options is taken as compiled with EJS's defaults.
 - The data, `this` (`renderOptions.context`) and the escape of `<%= %>` are EJS's.
 - The includes of a compiled template must be compiled templates, relative to the including file, or in the `renderOptions.root` folders when absolute. Including a template that is not compiled throws.
 
