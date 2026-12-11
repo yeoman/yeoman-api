@@ -1,6 +1,6 @@
 import { isBinary } from '@yeoman/file-util';
 import { type FormatEditorBase, type FormatFile, type FormatResult, RenderEditor, type RenderFormat } from '@yeoman/format-editor';
-import ejs from 'ejs';
+import ejs from './ejs-instance.ts';
 import { type CompiledTemplateOptions, isCompiledTemplate, renderCompiledTemplate } from './compiled-template.ts';
 import { renderTemplate } from './template-cache.ts';
 

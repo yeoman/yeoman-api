@@ -1,11 +1,13 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import ejs from 'ejs';
+import { createRequire } from 'node:module';
+import sharedEjs from 'ejs';
 import { create as createMemFs } from 'mem-fs';
 import { type MemFsEditor, create as createEditor } from 'mem-fs-editor';
 import { afterEach, beforeEach, describe, exnode, expect, it } from 'expect-node';
 import { createFormatEditor } from '@yeoman/format-editor';
+import ejs, { loadEjsInstance } from '../src/ejs-instance.ts';
 import {
   type EjsData,
   type EjsRenderOptions,
@@ -214,6 +216,72 @@ describe('createEjsEditor', () => {
       expect(render('a.txt', text, { nested }, { context: { name: 'outer' } })).toBe('outer|inner|nested|inner|outer');
       expect(render('a.txt', text, { nested: () => '' })).toBe('||');
       expect(compile).toHaveBeenCalledTimes(1);
+    });
+
+    it('compiles an include once, with the context and the data of each render', () => {
+      writeTemplates({
+        'part.ejs': '<%= this.name %> <%= name %> <%= extra %>',
+        'nested.ejs': '[<%- include("part", { extra: "nested" }) %>]',
+      });
+      const text = '<%- include("part", { extra: "x" }) %>|<%- include("nested") %>';
+      expect(render('a.txt', text, { name: 'first' }, { context: { name: 'one' } })).toBe('one first x|[one first nested]');
+      expect(render('a.txt', text, { name: 'second' }, { context: { name: 'two' } })).toBe('two second x|[two second nested]');
+      expect(render('b.txt', '<%- include("part", { extra: "b" }) %>', { name: 'third' })).toBe(' third b');
+      // a.txt, b.txt, part.ejs and nested.ejs.
+      expect(compile).toHaveBeenCalledTimes(4);
+    });
+
+    it('compiles an include again when its contents or options change', () => {
+      writeTemplates({ 'part.ejs': 'a <%= name %>' });
+      expect(render('a.txt', '<%- include("part") %>', { name: 'x' })).toBe('a x');
+      writeTemplates({ 'part.ejs': 'b <%= name %>' });
+      expect(render('a.txt', '<%- include("part") %>', { name: 'x' })).toBe('b x');
+      writeTemplates({ 'part.ejs': 'b <?= name ?>' });
+      expect(render('a.txt', '<?- include("part") ?>', { name: 'x' }, { delimiter: '?' })).toBe('b x');
+      expect(compile).toHaveBeenCalledTimes(5);
+    });
+
+    it('leaves the includes to EJS with an includer', () => {
+      const includer = () => ({ template: 'from includer <%= name %>' });
+      expect(render('a.txt', '<%- include("part") %>', { name: 'x' }, { includer })).toBe('from includer x');
+      expect(render('a.txt', '<%- include("part") %>', { name: 'x' }, { includer })).toBe('from includer x');
+      expect(compile).toHaveBeenCalledTimes(3);
+    });
+
+    it('renders through an EJS of its own, leaving the EJS of the process as it is', () => {
+      const { cache } = sharedEjs;
+      const sharedCjs = createRequire(import.meta.url)('ejs') as typeof sharedEjs;
+      expect(ejs).not.toBe(sharedEjs);
+      expect(ejs).not.toBe(sharedCjs);
+      writeTemplates({ 'part.ejs': 'part' });
+      const nested = () => sharedEjs.render('<%- include("part") %>', {}, { filename: path.join(templates, 'a.txt') });
+      expect(render('a.txt', '<%- include("part") %>|<%- nested() %>', { nested })).toBe('part|part');
+      expect(sharedEjs.cache).toBe(cache);
+      expect(sharedCjs.cache).not.toBe(ejs.cache);
+    });
+
+    it('loads an EJS of its own, whether the EJS of the process is in the require cache or not', () => {
+      const require = createRequire(import.meta.url);
+      const id = require.resolve('ejs');
+      const shared = require('ejs') as typeof sharedEjs;
+      const entry = require.cache[id];
+      expect(loadEjsInstance()).not.toBe(shared);
+      expect(require.cache[id]).toBe(entry);
+      delete require.cache[id];
+      try {
+        expect(loadEjsInstance()).not.toBe(shared);
+        expect(require.cache[id]).toBe(undefined);
+      } finally {
+        require.cache[id] = entry;
+      }
+    });
+
+    it('gives no include of a render to EJS out of a render', () => {
+      writeTemplates({ 'part.ejs': 'part <%= name %>' });
+      const filename = path.join(templates, 'part.ejs');
+      expect(ejs.cache.get(filename)).toBe(undefined);
+      ejs.cache.set(filename, () => 'kept');
+      expect(ejs.cache.get(filename)).toBe(undefined);
     });
 
     it('drops the least recently used template past 2000', () => {
