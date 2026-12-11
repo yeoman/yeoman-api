@@ -11,7 +11,7 @@
     "workspaces/transform",
     "workspaces/file-util",
     "workspaces/format-editor",
-    "workspaces/ejs-editor",
+    "workspaces/ejs-format",
     "workspaces/storage",
     "workspaces/conflicter"
   ],

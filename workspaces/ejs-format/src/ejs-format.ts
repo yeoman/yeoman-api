@@ -1,5 +1,5 @@
 import { isBinary } from '@yeoman/file-util';
-import { type FormatEditorBase, type FormatFile, type FormatResult, RenderEditor, type RenderFormat } from '@yeoman/format-editor';
+import type { FormatFile, FormatResult, RenderFormat } from '@yeoman/format-editor';
 import ejs from './ejs-instance.ts';
 import { type CompiledTemplateOptions, isCompiledTemplate, renderCompiledTemplate } from './compiled-template.ts';
 import { renderTemplate } from './template-cache.ts';
@@ -22,7 +22,7 @@ export type EjsRenderOptions = CompiledTemplateOptions & {
   [option: string]: unknown;
 };
 
-export type EjsEditorOptions = {
+export type EjsFormatOptions = {
   /**
    * Render `<template>.cjs`, the compiled file of a template (see `compileTemplate()`), instead of the template, when it
    * exists next to the template on disk. Its includes must be compiled templates too.
@@ -31,8 +31,6 @@ export type EjsEditorOptions = {
   /** EJS options for every render, under the options of each call. */
   renderOptions?: EjsRenderOptions;
 };
-
-export type EjsEditor<Data extends EjsData = EjsData> = RenderEditor<Data, EjsRenderOptions>;
 
 const renderPath = (destinationPath: string, data: EjsData, options: EjsRenderOptions): string => {
   const open = `${options.openDelimiter ?? '<'}${options.delimiter ?? '%'}`;
@@ -56,7 +54,7 @@ const outputPath = (renderedPath: string, to: string) => (to.endsWith('.ejs') ? 
 export function createEjsFormat<Data extends EjsData = EjsData>({
   compiledTemplates = false,
   renderOptions: defaultOptions = {},
-}: EjsEditorOptions = {}): RenderFormat<Data, EjsRenderOptions> {
+}: EjsFormatOptions = {}): RenderFormat<Data, EjsRenderOptions> {
   const prepare = ({ sourcePath, destinationPath, to, contents }: FormatFile, data: Data, options?: EjsRenderOptions): Prepared => {
     const renderOptions: EjsRenderOptions = { filename: sourcePath, ...defaultOptions, ...options };
     const path = outputPath(renderPath(destinationPath, data, renderOptions), to);
@@ -94,9 +92,3 @@ export function createEjsFormat<Data extends EjsData = EjsData>({
     },
   };
 }
-
-/**
- * Create an EJS render editor over an editor: `render()` and `renderAsync()` rendered with EJS.
- */
-export const createEjsEditor = <Data extends EjsData = EjsData>(editor: FormatEditorBase, options?: EjsEditorOptions): EjsEditor<Data> =>
-  new RenderEditor(editor, createEjsFormat<Data>(options));

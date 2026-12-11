@@ -1,8 +1,8 @@
 {
-  "name": "@yeoman/ejs-editor",
+  "name": "@yeoman/ejs-format",
   "version": "0.0.0",
   "private": false,
-  "description": "An EJS render editor over a mem-fs-editor, with compiled templates, for yeoman's generator/environment stack",
+  "description": "The EJS render format of a format editor, with compiled templates, for yeoman's generator/environment stack",
   "keywords": [
     "yeoman",
     "api",

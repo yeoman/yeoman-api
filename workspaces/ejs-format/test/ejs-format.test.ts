@@ -6,15 +6,19 @@ import sharedEjs from 'ejs';
 import { create as createMemFs } from 'mem-fs';
 import { type MemFsEditor, create as createEditor } from 'mem-fs-editor';
 import { afterEach, beforeEach, describe, exnode, expect, it } from 'expect-node';
-import { createFormatEditor } from '@yeoman/format-editor';
+import { RenderEditor, createFormatEditor } from '@yeoman/format-editor';
 import ejs, { loadEjsInstance } from '../src/ejs-instance.ts';
-import { type EjsData, type EjsRenderOptions, createEjsEditor, createEjsFormat } from '../src/index.ts';
+import { type EjsData, type EjsFormatOptions, type EjsRenderOptions, createEjsFormat } from '../src/index.ts';
 import { compileTemplate } from '../src/compile.ts';
 import { compiledTemplatePath, isCompiledTemplate, renderCompiledTemplate } from '../src/compiled-template.ts';
 
+/** A render editor of the EJS format over an editor. */
+const createEjsEditor = (editor: MemFsEditor, options?: EjsFormatOptions) =>
+  new RenderEditor<EjsData, EjsRenderOptions>(editor, createEjsFormat(options));
+
 const compiledModule = (body: string) => `module.exports = function (locals, escapeFn, include) {\n${body}\n};\n`;
 
-describe('createEjsEditor', () => {
+describe('createEjsFormat', () => {
   let editor: MemFsEditor;
   let folder: string;
   let templates: string;
@@ -39,7 +43,7 @@ describe('createEjsEditor', () => {
 
   beforeEach(() => {
     editor = createEditor(createMemFs());
-    folder = mkdtempSync(path.join(tmpdir(), 'yeoman-ejs-editor-'));
+    folder = mkdtempSync(path.join(tmpdir(), 'yeoman-ejs-format-'));
     templates = path.join(folder, 'templates');
     output = path.join(folder, 'output');
   });
@@ -97,7 +101,7 @@ describe('createEjsEditor', () => {
     });
   });
 
-  describe('createEjsFormat', () => {
+  describe('in a format editor', () => {
     it('renders the templates of a format editor', async () => {
       const files = createFormatEditor(editor.store, {
         renderEditors: { '*.ejs': createEjsFormat({ renderOptions: { delimiter: '?' } }) },

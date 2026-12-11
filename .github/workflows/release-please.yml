@@ -14,7 +14,7 @@ on:
         options:
           - workspaces/adapter
           - workspaces/conflicter
-          - workspaces/ejs-editor
+          - workspaces/ejs-format
           - workspaces/eslint
           - workspaces/file-util
           - workspaces/format-editor
