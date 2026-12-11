@@ -33,6 +33,22 @@ export type CompileTemplateOptions = {
 
 const require = createRequire(import.meta.url);
 
+/** The EJS options a compiled function depends on. */
+const compileOptionNames = ['localsName', '_with', 'strict', 'delimiter', 'openDelimiter', 'closeDelimiter', 'rmWhitespace'] as const;
+
+/** The options a compiled function depends on, as EJS applies them: its defaults, and `strict` implying `_with: false`. */
+const getCompileOptions = (options: CompileTemplateOptions): CompileTemplateOptions => {
+  const { opts } = new ejs.Template('', { ...options, client: false });
+  return Object.fromEntries(compileOptionNames.map(name => [name, opts[name] ?? false])) as CompileTemplateOptions;
+};
+
+/**
+ * JSON written into code with the characters JSON leaves as they are, which could end the code's context (`</script>`) or
+ * a line (U+2028, U+2029), escaped.
+ */
+const toCode = (value: unknown): string =>
+  JSON.stringify(value).replaceAll(/[<>/\u2028\u2029]/g, char => `\\u${char.codePointAt(0)!.toString(16).padStart(4, '0')}`);
+
 /**
  * The compiled file of a template: the CommonJS module next to it, `<template>.cjs`.
  */
@@ -42,20 +58,38 @@ export const isCompiledTemplate = (templatePath: string): boolean => existsSync(
 
 /**
  * Compile a template to the contents of its compiled file: a CommonJS module exporting the function EJS compiles the
- * template to, `function (locals, escapeFn, include)`.
+ * template to, `function (locals, escapeFn, include)`, and the options it was compiled with as its `options`.
  */
 export const compileTemplate = (text: string, options: CompileTemplateOptions = {}): string => {
   const template = new ejs.Template(text, { ...options, compileDebug: false, client: false });
   template.compile();
   const localsName = options.localsName ?? 'locals';
-  return `module.exports = function (${localsName}, escapeFn, include) {\n${template.source}\n};\n`;
+  const compiledWith = toCode(getCompileOptions(options));
+  return `module.exports = function (${localsName}, escapeFn, include) {\n${template.source}\n};\nmodule.exports.options = ${compiledWith};\n`;
 };
 
 /**
  * Render a compiled template. Its includes are compiled templates too, looked up as EJS does: relative to the template
- * including them, or in the `root` folders when absolute.
+ * including them, or in the `root` folders when absolute. The EJS options of the render that change the compiled function
+ * must be the ones it was compiled with, which it would ignore: else it throws. A compiled file without its options is
+ * taken as compiled with EJS's defaults.
  */
-export const renderCompiledTemplate = (templatePath: string, data: TemplateData, options: CompiledTemplateOptions = {}): string => {
+export const renderCompiledTemplate = (
+  templatePath: string,
+  data: TemplateData,
+  options: CompiledTemplateOptions & CompileTemplateOptions = {},
+): string => {
+  const compiled = require(compiledTemplatePath(templatePath)) as CompiledTemplate & { options?: CompileTemplateOptions };
+  const compiledWith = getCompileOptions(compiled.options ?? {});
+  const renderedWith = getCompileOptions(options);
+  const changed = compileOptionNames.filter(name => compiledWith[name] !== renderedWith[name]);
+  if (changed.length > 0) {
+    const differences = changed.map(
+      name => `${name} ${JSON.stringify(renderedWith[name])} (compiled with ${JSON.stringify(compiledWith[name])})`,
+    );
+    throw new Error(`Template ${templatePath} is rendered with other EJS options than its compiled file: ${differences.join(', ')}`);
+  }
+
   const include = (includePath: string, includeData?: TemplateData): string => {
     const file = path.extname(includePath) ? includePath : `${includePath}.ejs`;
     const candidates = file.startsWith('/')
@@ -69,6 +103,5 @@ export const renderCompiledTemplate = (templatePath: string, data: TemplateData,
     return renderCompiledTemplate(included, { ...data, ...includeData }, options);
   };
 
-  const compiled = require(compiledTemplatePath(templatePath)) as CompiledTemplate;
   return compiled.call(options.context, data, ejs.escapeXML, include);
 };
