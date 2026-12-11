@@ -3,6 +3,25 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [4.5.0](https://github.com/yeoman/yeoman-api/compare/@yeoman/conflicter@4.4.0...@yeoman/conflicter@4.5.0) (2026-12-11)
+
+
+### Features
+
+* **conflicter:** add createConflicterTransforms and createConflicterFilter ([#435](https://github.com/yeoman/yeoman-api/issues/435)) ([1759815](https://github.com/yeoman/yeoman-api/commit/1759815d0189d4feae9f63f53d85a9964facf79a))
+
+
+### Bug Fixes
+
+* **conflicter:** detect a conflict when the diff gives no result ([0a1a0ba](https://github.com/yeoman/yeoman-api/commit/0a1a0ba24cc6448aba0b0cdceb7270fa297b266b))
+* **conflicter:** give the editor a postfix with a single dot ([0a1a0ba](https://github.com/yeoman/yeoman-api/commit/0a1a0ba24cc6448aba0b0cdceb7270fa297b266b))
+* **conflicter:** skip the file when the chosen action gives no status ([0a1a0ba](https://github.com/yeoman/yeoman-api/commit/0a1a0ba24cc6448aba0b0cdceb7270fa297b266b))
+
+
+### Performance Improvements
+
+* **conflicter:** look up .yo-resolve from the folder of a file, once per folder ([#427](https://github.com/yeoman/yeoman-api/issues/427)) ([cb41649](https://github.com/yeoman/yeoman-api/commit/cb41649a4821311411fa494df7339969a94fede5))
+
 ## [4.4.0](https://github.com/yeoman/yeoman-api/compare/@yeoman/conflicter@4.3.0...@yeoman/conflicter@4.4.0) (2026-12-01)
 
 

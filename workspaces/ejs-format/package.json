@@ -1,6 +1,6 @@
 {
   "name": "@yeoman/ejs-format",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": false,
   "description": "The EJS render format of a format editor, with compiled templates, for yeoman's generator/environment stack",
   "keywords": [

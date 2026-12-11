@@ -3,6 +3,15 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [6.0.1](https://github.com/yeoman/yeoman-api/compare/@yeoman/adapter@6.0.0...@yeoman/adapter@6.0.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **adapter:** do not report a failed progress as done ([0408543](https://github.com/yeoman/yeoman-api/commit/0408543f92ea76828f2ff85481aefb0e9045e0d1))
+* **adapter:** keep the padding of the statuses in each logger ([0408543](https://github.com/yeoman/yeoman-api/commit/0408543f92ea76828f2ff85481aefb0e9045e0d1))
+* **adapter:** use throwOnMissingAnswer of defineConfig in the test adapter ([0408543](https://github.com/yeoman/yeoman-api/commit/0408543f92ea76828f2ff85481aefb0e9045e0d1))
+
 ## [6.0.0](https://github.com/yeoman/yeoman-api/compare/@yeoman/adapter@5.2.0...@yeoman/adapter@6.0.0) (2026-12-07)
 
 

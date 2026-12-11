@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [2.1.1](https://github.com/yeoman/yeoman-api/compare/@yeoman/namespace@2.1.0...@yeoman/namespace@2.1.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **namespace:** keep the methods and the original string in with() ([#418](https://github.com/yeoman/yeoman-api/issues/418)) ([faf886c](https://github.com/yeoman/yeoman-api/commit/faf886c5083e110dc7cc9e581642b90de21880e6))
+* **namespace:** replace the scope and the generator in the namespace setter ([#419](https://github.com/yeoman/yeoman-api/issues/419)) ([c9bec10](https://github.com/yeoman/yeoman-api/commit/c9bec10d4bfff7528ec3e94dcc342d895ad75ee0))
+
 ## [2.1.0](https://github.com/yeoman/yeoman-api/compare/@yeoman/namespace@2.0.0...@yeoman/namespace@2.1.0) (2026-04-28)
 
 ### Features
