@@ -54,6 +54,7 @@ The storage has:
 - `value`: the proxy of the value.
 - `child(path)`: a storage on a key, or on a path given as an array of keys, sharing the file and its cache.
 - `snapshot()`: a detached copy of the value.
+- `raw()`: the object of the value at the path of the storage, not a proxy nor a copy, or undefined when the path doesn't lead to an object. A change made to it is written with the next change only, as a change of an object stored by reference: for code that needs plain objects, like `structuredClone()`, or that keeps the objects it read.
 - `merge(value)`: merges a value into the value of the file and writes it once, with the `mergeValue` of the format, or plain objects merged at every level, any other value, an array included, replacing the current one, and an undefined one keeping it. The value merged is the one the format takes, as the lines to add to a file, when it is no part of the value of the file. A child storage merges into the object of its path, at every level, without the `mergeValue` of the format, which merges the value of the file.
 - `batch(callback)`: runs `callback(value)` and writes the file once.
 - `flush()`: writes the changes not written yet.
