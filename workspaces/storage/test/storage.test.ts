@@ -22,6 +22,33 @@ describe('createStorage', () => {
   });
 
   describe('reading', () => {
+    it('gives the raw object of its path', () => {
+      editor.write(filepath, '{"a":{"b":{"c":1}}}');
+      const storage = createStorage(editor, filepath, { format: json });
+      const raw = storage.raw()!;
+      expect(structuredClone(raw)).toEqual({ a: { b: { c: 1 } } });
+      expect(storage.child(['a', 'b']).raw()).toBe(raw.a.b);
+      expect(storage.child('missing').raw()).toBeUndefined();
+    });
+
+    it('writes a change of the raw object with the next change', () => {
+      editor.write(filepath, '{"a":{"b":1}}');
+      const storage = createStorage(editor, filepath, { format: json });
+      storage.child('a').raw()!.c = 2;
+      expect(read()).toEqual({ a: { b: 1 } });
+      storage.value.d = 3;
+      expect(read()).toEqual({ a: { b: 1, c: 2 }, d: 3 });
+    });
+
+    it('gives the raw object read again after someone else wrote the file', () => {
+      editor.write(filepath, '{"a":1}');
+      const storage = createStorage(editor, filepath, { format: json });
+      const before = storage.raw();
+      editor.write(filepath, '{"a":2}');
+      expect(storage.raw()).not.toBe(before);
+      expect(storage.raw()).toEqual({ a: 2 });
+    });
+
     it('reads the file', () => {
       editor.write(filepath, '{"a":1,"b":{"c":2}}');
       const { value } = createStorage(editor, filepath, { format: json });

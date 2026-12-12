@@ -61,6 +61,11 @@ export interface Storage<T extends object, Merged = StorageMergeValue<T>> {
   /** A detached copy of the current value. */
   snapshot(): T;
   /**
+   * The object of the current value at the path of the storage, not a proxy nor a copy, undefined when the path
+   * doesn't lead to an object. A change made to it is in the value, and is written with the next change only.
+   */
+  raw(): T | undefined;
+  /**
    * Merges a value into the value of the file, and writes it once: with the `mergeValue` of the format, or plain
    * objects merged at every level, any other value replacing the current one and an undefined one keeping it.
    * A child storage merges into the object of its path, at every level.
@@ -316,6 +321,10 @@ class StorageImpl<T extends object, Merged = StorageMergeValue<T>> implements St
   snapshot(): T {
     const value = this.resolve(this.basePath);
     return structuredClone(value ?? {}) as T;
+  }
+
+  raw(): T | undefined {
+    return this.resolve(this.basePath) as T | undefined;
   }
 
   merge(value: Merged): void {
