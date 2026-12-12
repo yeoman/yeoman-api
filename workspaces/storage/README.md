@@ -53,7 +53,7 @@ The storage has:
 
 - `value`: the proxy of the value.
 - `child(path)`: a storage on a key, or on a path given as an array of keys, sharing the file and its cache.
-- `snapshot()`: a detached copy of the value.
+- `snapshot()`: a detached copy of the value, deep: a `structuredClone()` of it.
 - `raw()`: the object of the value at the path of the storage, not a proxy nor a copy, or undefined when the path doesn't lead to an object. A change made to it is written with the next change only, as a change of an object stored by reference: for code that needs plain objects, like `structuredClone()`, or that keeps the objects it read.
 - `merge(value)`: merges a value into the value of the file and writes it once, with the `mergeValue` of the format, or plain objects merged at every level, any other value, an array included, replacing the current one, and an undefined one keeping it. The value merged is the one the format takes, as the lines to add to a file, when it is no part of the value of the file. A child storage merges into the object of its path, at every level, without the `mergeValue` of the format, which merges the value of the file.
 - `batch(callback)`: runs `callback(value)` and writes the file once.
@@ -62,7 +62,8 @@ The storage has:
 ## Behavior
 
 - **`merge()` and a format editor.** `merge()` of a format editor of `@yeoman/format-editor` parses the file at each call. `merge()` of a storage, given the same format, gives the same file and keeps its value: a file merged into many times is parsed once.
-- **One value per file.** Storages of the same store, file and format share the value and its cache, whichever editor created them, so the file is parsed once after each write.
+- **The data of a text file.** The value is what the format parses from the contents of the file: plain objects, arrays, strings, numbers, booleans and `null`. A value assigned that the file can't hold, as a function or an instance of a class, is in the value until the file is read again, but is no data of the file: `snapshot()` gives an instance of a class as a plain object and throws on a function. `raw()` gives them as they were assigned.
+- **One value per file.** Storages of the same store, file and format object share the value and its cache, whichever editor created them, so the file is parsed once after each write. Two format objects, even equal, give two values of the file, which see each other through its contents. The file is written with the editor of the first storage of the file.
 - **Someone else writing the file.** The storage compares the contents of the file in the store with the ones it read or wrote, by identity: mem-fs-editor gives a file new contents on every write that changes it, and so does a pipeline transform assigning `file.contents`. Other contents are parsed again, and the changes not written yet (in a batch or with `'manual'`) are dropped. No listener is used: the store's `'change'` event is not emitted when a transform changes the contents of a file.
 - **Path-based proxies.** A proxy resolves its object from the current value on every access, so a proxy taken before someone else wrote the file follows the file afterwards. If the object at its path changed between an array and an object, the former proxy throws, and the storage gives a new one.
 - **Own values only.** A path follows the own properties of the objects of the file: an inherited one, as `toString` or `constructor`, is read as missing and written as a property of the file. `__proto__` is no key of a storage: `child()` refuses it in a path, a proxy gives none and refuses to set it, and `merge()` ignores one in the value merged. So a path or a key coming from a file cannot reach `Object.prototype`.
