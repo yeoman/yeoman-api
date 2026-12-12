@@ -229,13 +229,14 @@ const getCore = <T extends object>(editor: StorageEditor, filepath: string, form
   return core;
 };
 
-type ProxyNode = {
-  proxy: object;
-  isArray: boolean;
-  children: Map<PropertyKey, ProxyNode>;
-  /** The object the proxy was last read as, from its parent, and the value of the file it was read from. */
-  read?: { object: object; root: object };
-};
+type ProxyNode = { proxy: object; isArray: boolean; children: Map<PropertyKey, ProxyNode> };
+
+/**
+ * The array methods that move the items of an array in place. Through the proxy, they would assign the proxies of the
+ * items to the indexes of each other, and a proxy stands for the object at its path, already moved: they run on the
+ * array of the file instead.
+ */
+const reorderingMethods = new Set<PropertyKey>(['sort', 'reverse', 'copyWithin']);
 
 /** The raw objects of the proxies, so assigning a proxy stores its object. */
 const rawObjects = new WeakMap<object, () => object | undefined>();
@@ -243,8 +244,6 @@ const rawObjects = new WeakMap<object, () => object | undefined>();
 /**
  * The value to store for a value given: the object a proxy stands for, at any depth of the arrays and plain objects
  * given. A proxy follows a path, not an object: stored inside a value, it would stand for whatever gets to its path.
- * A proxy assigned stands for the object it was read as while the value of the file is the one it was read from: an
- * array sorted or reversed in place assigns the proxies of its items to the indexes of each other.
  * The proxies are replaced in the value given, which is stored by reference, not copied.
  */
 const toRaw = (value: unknown, seen = new WeakSet<object>()): unknown => {
@@ -409,6 +408,18 @@ class StorageImpl<T extends object, Merged = StorageMergeValue<T>> implements St
           return;
         }
 
+        if (isArray && reorderingMethods.has(key)) {
+          return (...methodArguments: unknown[]) => {
+            const array = this.resolve(valuePath);
+            if (array !== undefined) {
+              Reflect.apply(Reflect.get(Array.prototype, key) as (...items: unknown[]) => unknown, array, methodArguments);
+              changed();
+            }
+
+            return node.proxy;
+          };
+        }
+
         const target = resolve();
         const value: unknown = Reflect.get(target, key);
         if (typeof key === 'symbol' || !isObject(value) || !Object.hasOwn(target, key)) {
@@ -418,7 +429,6 @@ class StorageImpl<T extends object, Merged = StorageMergeValue<T>> implements St
         const childPath = [...valuePath, key];
         const cached = node.children.get(key);
         const child = cached ? this.nodeFor(cached, childPath, value) : this.createNode(childPath, Array.isArray(value));
-        child.read = { object: value, root: this.core.root() };
         node.children.set(key, child);
         return child.proxy;
       },
@@ -461,10 +471,7 @@ class StorageImpl<T extends object, Merged = StorageMergeValue<T>> implements St
         return result;
       },
     });
-    rawObjects.set(node.proxy, () => {
-      const { read } = node;
-      return read && read.root === this.core.root() ? read.object : this.resolve(valuePath);
-    });
+    rawObjects.set(node.proxy, () => this.resolve(valuePath));
     return node;
   }
 }

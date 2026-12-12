@@ -209,6 +209,47 @@ describe('createStorage', () => {
       expect(read()).toEqual({ list: [{ id: 'c' }, { id: 'b' }, { id: 'a' }] });
     });
 
+    it('sorts with a comparator given the objects of the file, and gives the proxy of the array', () => {
+      editor.write(filepath, '{"list":[{"id":"b"},{"id":"a"}]}');
+      const { value } = createStorage(editor, filepath, { format: json });
+      const compared: unknown[] = [];
+      // eslint-disable-next-line unicorn/no-array-sort -- the sort in place is the subject of the test
+      const sorted = value.list.sort((x: { id: string }, y: { id: string }) => {
+        compared.push(structuredClone(x), structuredClone(y));
+        return x.id.localeCompare(y.id);
+      });
+      expect(sorted).toBe(value.list);
+      expect(compared.length).toBeGreaterThan(0);
+    });
+
+    it('moves the items of an array with copyWithin', () => {
+      editor.write(filepath, '{"list":[{"id":"a"},{"id":"b"},{"id":"c"}]}');
+      const { value } = createStorage(editor, filepath, { format: json });
+      value.list.copyWithin(0, 1);
+      expect(read()).toEqual({ list: [{ id: 'b' }, { id: 'c' }, { id: 'c' }] });
+    });
+
+    it('changes nothing sorting an array no longer in the file', () => {
+      editor.write(filepath, '{"list":[{"id":"b"},{"id":"a"}]}');
+      const { value } = createStorage(editor, filepath, { format: json });
+      const { list } = value;
+      delete value.list;
+      const { contents } = editor.store.get(filepath);
+      // eslint-disable-next-line unicorn/no-array-sort -- the sort in place is the subject of the test
+      expect(list.sort()).toBe(list);
+      expect(editor.store.get(filepath).contents).toBe(contents);
+    });
+
+    it('stores the object at the path of an assigned proxy, the one its reads give', () => {
+      editor.write(filepath, '{"a":{"x":1}}');
+      const { value } = createStorage(editor, filepath, { format: json });
+      const { a } = value;
+      value.a = { x: 2 };
+      expect(a.x).toBe(2);
+      value.b = a;
+      expect(read()).toEqual({ a: { x: 2 }, b: { x: 2 } });
+    });
+
     it('sorts an array of objects in place in a batch', () => {
       editor.write(filepath, '{"list":[{"id":"b"},{"id":"a"}]}');
       const storage = createStorage(editor, filepath, { format: json, persist: 'manual' });
