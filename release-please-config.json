@@ -15,7 +15,8 @@
     "workspaces/ejs-format": {
       "component": "@yeoman/ejs-format",
       "initial-version": "0.1.0",
-      "bump-minor-pre-major": true
+      "bump-minor-pre-major": true,
+      "bump-patch-for-minor-pre-major": true
     },
     "workspaces/eslint": {
       "component": "@yeoman/eslint"
@@ -26,12 +27,14 @@
     "workspaces/format-editor": {
       "component": "@yeoman/format-editor",
       "initial-version": "0.1.0",
-      "bump-minor-pre-major": true
+      "bump-minor-pre-major": true,
+      "bump-patch-for-minor-pre-major": true
     },
     "workspaces/storage": {
       "component": "@yeoman/storage",
       "initial-version": "0.1.0",
-      "bump-minor-pre-major": true
+      "bump-minor-pre-major": true,
+      "bump-patch-for-minor-pre-major": true
     },
     "workspaces/namespace": {
       "component": "@yeoman/namespace"
