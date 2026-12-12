@@ -200,6 +200,34 @@ describe('createStorage', () => {
       expect(read()).toMatchObject({ c: { d: 4 }, nested: { deep: [{ c: { d: 2 } }] } });
     });
 
+    it('sorts and reverses an array of objects in place', () => {
+      editor.write(filepath, '{"list":[{"id":"b"},{"id":"a"},{"id":"c"}]}');
+      const { value } = createStorage(editor, filepath, { format: json });
+      value.list.sort((x: { id: string }, y: { id: string }) => x.id.localeCompare(y.id));
+      expect(read()).toEqual({ list: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] });
+      value.list.reverse();
+      expect(read()).toEqual({ list: [{ id: 'c' }, { id: 'b' }, { id: 'a' }] });
+    });
+
+    it('sorts an array of objects in place in a batch', () => {
+      editor.write(filepath, '{"list":[{"id":"b"},{"id":"a"}]}');
+      const storage = createStorage(editor, filepath, { format: json, persist: 'manual' });
+      storage.batch(value => {
+        value.list.sort((x: { id: string }, y: { id: string }) => x.id.localeCompare(y.id));
+      });
+      storage.flush();
+      expect(read()).toEqual({ list: [{ id: 'a' }, { id: 'b' }] });
+    });
+
+    it('stores the object at the path of a proxy read before someone else wrote the file', () => {
+      editor.write(filepath, '{"a":{"b":1}}');
+      const { value } = createStorage(editor, filepath, { format: json });
+      const proxy = value.a as object;
+      editor.write(filepath, '{"a":{"b":2}}');
+      value.c = proxy;
+      expect(read()).toEqual({ a: { b: 2 }, c: { b: 2 } });
+    });
+
     it('stores a value referring to itself, and the proxies inside an instance of a class as they are', () => {
       class Box {
         inner: unknown;
