@@ -138,7 +138,9 @@ describe('commit', () => {
         }),
       ] as any[]);
 
-      expect(forwarded).toEqual(files);
+      // The files are committed concurrently, in no order.
+      expect(new Set(forwarded)).toEqual(new Set(files));
+      expect(forwarded).toHaveLength(2);
       expect(fs.readFileSync(path.join(root, 'a.txt'), 'utf8')).toBe('a');
       expect(fs.readFileSync(path.join(root, 'b.txt'), 'utf8')).toBe('b');
       expect(files.every(file => file.committed)).toBe(true);
