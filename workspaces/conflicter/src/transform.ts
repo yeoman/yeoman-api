@@ -2,9 +2,9 @@ import path from 'node:path';
 import type { InputOutputAdapter } from '@yeoman/adapter/types';
 import { transformFileField } from '@yeoman/transform';
 import { type FileTransform } from 'mem-fs';
-import { type MemFsEditorFile } from 'mem-fs-editor';
-import { isFilePending } from 'mem-fs-editor/state';
+import type { MemFsEditorFile } from 'mem-fs-editor';
 import { type ConflicterFile, type ConflicterOptions, createConflicterTransform } from './conflicter.ts';
+import { isFilePending } from './state.ts';
 import { createYoResolveTransform } from './yo-resolve.ts';
 
 export const forceFileTransform = (pattern: string): FileTransform<MemFsEditorFile> =>

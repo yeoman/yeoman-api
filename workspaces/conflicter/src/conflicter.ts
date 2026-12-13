@@ -18,9 +18,9 @@ import {
 } from 'diff';
 import { type FileTransform, loadFile } from 'mem-fs';
 import type { MemFsEditorFile } from 'mem-fs-editor';
-import { clearFileState, setModifiedFileState } from 'mem-fs-editor/state';
 import { transform } from 'p-transform';
 import { binaryDiff } from './binary-diff.ts';
+import { clearFileState, setFileState } from './state.ts';
 
 const statusToSkipFile = [
   'skip',
@@ -583,7 +583,7 @@ export class Conflicter {
       function () {
         if (yoResolveContents) {
           yoResolveFile ??= loadFile(yoResolveFilePath) as unknown as ConflicterFileInternal;
-          setModifiedFileState(yoResolveFile);
+          setFileState(yoResolveFile, 'modified');
           const oldContents = yoResolveFile.contents?.toString() ?? '';
           yoResolveFile.contents = Buffer.from(oldContents + yoResolveContents);
           this.push(yoResolveFile);
