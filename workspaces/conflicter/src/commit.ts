@@ -1,14 +1,13 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { type FileTransform } from 'mem-fs';
-import type { MemFsEditorFile } from 'mem-fs-editor';
 import { transform } from 'p-transform';
-import { clearFileState, isFilePending, markCommitted } from './state.ts';
+import { type CommitFile, clearFileState, isFilePending, markCommitted } from './state.ts';
 
 const isMissing = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as NodeJS.ErrnoException).code === 'ENOENT';
 
-const write = async (file: MemFsEditorFile): Promise<void> => {
+const write = async (file: CommitFile): Promise<void> => {
   if (!file.contents) {
     throw new Error(`${file.path} cannot write an empty file`);
   }
@@ -44,7 +43,7 @@ const write = async (file: MemFsEditorFile): Promise<void> => {
  * removed, and both are marked committed. Any other file, like one a conflict resolver skipped, has its state cleared.
  * The conflicter state of the file is moved to its conflicter history with the state it had.
  */
-export const commitFile = async (file: MemFsEditorFile): Promise<void> => {
+export const commitFile = async (file: CommitFile): Promise<void> => {
   if (file.state === 'modified') {
     await write(file);
     markCommitted(file);
@@ -59,7 +58,7 @@ export const commitFile = async (file: MemFsEditorFile): Promise<void> => {
 /**
  * The last transform of a commit: commits each file to the disk with `commitFile()`, and forwards it.
  */
-export const createCommitTransform = <F extends MemFsEditorFile = MemFsEditorFile>(): FileTransform<F> =>
+export const createCommitTransform = <F extends CommitFile = CommitFile>(): FileTransform<F> =>
   transform<F>(async file => {
     await commitFile(file);
     return file;

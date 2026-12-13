@@ -5,11 +5,8 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'expect-node';
 import { passthrough, pipeline } from '@yeoman/transform';
-import { type MemFsEditorFile } from 'mem-fs-editor';
 import { commitFile, createCommitTransform } from '../src/commit.ts';
-import { type StatefulFile, setConflicterState } from '../src/state.ts';
-
-type CommitFile = MemFsEditorFile & StatefulFile;
+import { type CommitFile, setConflicterState } from '../src/state.ts';
 
 describe('commit', () => {
   let root: string;
@@ -127,13 +124,13 @@ describe('commit', () => {
   describe('createCommitTransform()', () => {
     it('commits each file and forwards it', async () => {
       const files = [modifiedFile('a.txt', 'a'), modifiedFile('b.txt', 'b')];
-      const forwarded: MemFsEditorFile[] = [];
+      const forwarded: CommitFile[] = [];
 
       // The transforms are streams, typed as the functions mem-fs also takes.
       await pipeline([
         Readable.from(files),
         createCommitTransform(),
-        passthrough((file: MemFsEditorFile) => {
+        passthrough((file: CommitFile) => {
           forwarded.push(file);
         }),
       ] as any[]);

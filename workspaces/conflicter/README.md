@@ -12,8 +12,7 @@ Intended for internal yeoman generator/environment stack use.
 Commit the pending files of a mem-fs store through the conflicter:
 
 ```js
-import { createConflicterFilter, createConflicterTransforms } from '@yeoman/conflicter';
-import { createCommitTransform } from 'mem-fs-editor/transform';
+import { createCommitTransform, createConflicterFilter, createConflicterTransforms } from '@yeoman/conflicter';
 
 const options = { cwd, force, skipYoResolve, yoResolveFileName: '.yo-resolve' };
 await store.pipeline({ filter: createConflicterFilter(options) }, ...createConflicterTransforms(adapter, options), createCommitTransform());
@@ -26,6 +25,30 @@ The transforms, in their order:
 - the conflicter, which appends the ignored files to the `.yo-resolve` file of the `cwd`.
 
 The filter takes the pending files and the `.yo-resolve` files.
+
+`createCommitTransform()` commits each file to the disk, as the commit of mem-fs-editor does: a modified file is written, a deleted one that exists on disk is removed, and both are marked committed. Any other file, like one the conflicter skipped, has its state cleared.
+
+## File state
+
+The state of a file of the store is read and written with `setFileState()`, `isFilePending()`, `clearFileState()`, `markCommitted()` and `resetFile()`, on the fields mem-fs and mem-fs-editor use (`state`, `stateCleared`, `committed`, `isNew`).
+
+A tool sharing the store can keep, under a key of its own, what is valid until the next commit of a file only:
+
+```js
+import { getConflicterState, setConflicterState } from '@yeoman/conflicter';
+
+setConflicterState(file, { myTool: { reason: 'generated' } });
+getConflicterState(file)?.myTool;
+```
+
+When the file is committed, or cleared without a commit, its `conflicterState` is moved with its state to its `conflicterHistory`, which keeps the last 2 clears, the oldest first:
+
+```js
+file.conflicterHistory;
+// [{ myTool: { reason: 'generated' }, state: 'modified', committed: true }]
+```
+
+A `conflicterState` is dropped when a commit which doesn't know it, like `commit()` of mem-fs-editor, cleared the file since it was set.
 
 ## License
 

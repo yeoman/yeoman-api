@@ -2,6 +2,7 @@
 // of the file until its next commit (`conflicterState`) and at its earlier clears (`conflicterHistory`), which they
 // don't know.
 
+import type { Buffer } from 'node:buffer';
 import fs from 'node:fs';
 
 export type FileState = 'modified' | 'deleted';
@@ -30,6 +31,14 @@ export interface StatefulFile {
   conflicterState?: ConflicterState;
   /** The file at its last clears, the oldest first: at most `CONFLICTER_HISTORY_LIMIT` of them. */
   conflicterHistory?: ConflicterHistoryEntry[];
+}
+
+/**
+ * A file of the store as the commit takes it: its state, its contents, and its mode. A file of mem-fs-editor is one.
+ */
+export interface CommitFile extends StatefulFile {
+  stat?: { mode?: number } | null;
+  contents: Buffer | null;
 }
 
 /** The clears a file keeps in its `conflicterHistory`: a store lasts one generation, which commits it a few times. */

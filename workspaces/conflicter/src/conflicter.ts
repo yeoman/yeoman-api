@@ -17,10 +17,9 @@ import {
   diffWords,
 } from 'diff';
 import { type FileTransform, loadFile } from 'mem-fs';
-import type { MemFsEditorFile } from 'mem-fs-editor';
 import { transform } from 'p-transform';
 import { binaryDiff } from './binary-diff.ts';
-import { clearFileState, setFileState } from './state.ts';
+import { type CommitFile, clearFileState, setFileState } from './state.ts';
 
 const statusToSkipFile = [
   'skip',
@@ -48,7 +47,7 @@ type ConflicterData = {
   diskContents: Buffer;
 };
 
-export type ConflicterFile = MemFsEditorFile & {
+export type ConflicterFile = CommitFile & {
   conflicter?: ConflicterStatus;
 };
 
@@ -538,7 +537,7 @@ export class Conflicter {
     return (action as ConflicterStatus | undefined) ?? 'skip';
   }
 
-  createTransform({ yoResolveFileName }: ConflicterTransformOptions = {}): FileTransform<MemFsEditorFile> {
+  createTransform({ yoResolveFileName }: ConflicterTransformOptions = {}): FileTransform<CommitFile> {
     const yoResolveFilePath = path.resolve(this.cwd, yoResolveFileName ?? '.yo-resolve');
     let yoResolveFile: ConflicterFileInternal;
     let yoResolveContents = '';
@@ -598,4 +597,4 @@ export class Conflicter {
 export const createConflicterTransform = (
   adapter: InputOutputAdapter,
   { yoResolveFileName, ...conflicterOptions }: ConflicterOptions & ConflicterTransformOptions = {},
-): FileTransform<MemFsEditorFile> => new Conflicter(adapter, conflicterOptions).createTransform({ yoResolveFileName });
+): FileTransform<CommitFile> => new Conflicter(adapter, conflicterOptions).createTransform({ yoResolveFileName });
