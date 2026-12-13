@@ -62,6 +62,24 @@ A method whose function the format lacks throws.
 
 A `MergeEditor` of JSON files (`jsonFormat()`), with no `merge` of its own, so `merge()` uses `deepMerge()`: `JSON.parse()`, and `JSON.stringify()` indented by `options.space` (2 by default) with a final new line.
 
+### `createTextMergeFormat(format)`
+
+A merge format from a text format, `{ parse(text), stringify(value, { originalText, space }) }`: the value is merged with `deepMerge()` into the value parsed from the file, and written by the format with the text of the file, which it patches to keep what parsing loses. A file that doesn't exist, or is empty, is written from the value merged, and a file the format cannot parse is refused.
+
+The `json` option of mem-fs-editor is a text format, as `jsonc` of [`@mem-fs/jsonc`](https://www.npmjs.com/package/@mem-fs/jsonc), which keeps the comments of a file:
+
+```js
+import { createFormatEditor, createTextMergeFormat } from '@yeoman/format-editor';
+import { jsonc } from '@mem-fs/jsonc';
+
+const tsconfig = createTextMergeFormat(jsonc);
+const files = createFormatEditor(store, { mergeEditors: { 'tsconfig.json': tsconfig, 'tsconfig.*.json': tsconfig } });
+
+files.merge('tsconfig.json', { compilerOptions: { strict: true } }); // the other JSON files stay plain JSON
+```
+
+`@mem-fs/jsonc` has mem-fs-editor 13 as a peer dependency.
+
 ### `createFormatEditor(store, { renderEditors, mergeEditors })`
 
 A `FormatEditor` of a mem-fs store: a `MemFsEditor`, with its methods, and the ones below. An editor is given as a format, which the format editor edits itself, or as a `RenderEditor` or `MergeEditor` over any editor of the store. The editors are given by a pattern of the file name, without its folder: `*` matches any characters, and anything else itself, as in `*.ejs`, `*.json`, `tsconfig.json` or `tsconfig.*.json`. The most specific matching pattern, the one with the most characters other than `*`, is used, the last registered among equally specific ones: an editor registered for a pattern replaces the one registered before for it.

@@ -8,8 +8,10 @@ import {
   type MergeFormat,
   RenderEditor,
   type RenderFormat,
+  type TextFormat,
   createFormatEditor,
   createJsonEditor,
+  createTextMergeFormat,
   deepMerge,
 } from '../src/index.ts';
 
@@ -235,6 +237,84 @@ describe('format editors', () => {
     it('creates a missing file', () => {
       createJsonEditor(editor).merge(file('a.json'), { a: 1 });
       expect(editor.read(file('a.json'))).toBe('{\n  "a": 1\n}\n');
+    });
+  });
+
+  describe('createTextMergeFormat', () => {
+    /** JSON with a first line kept as it is, as a format patching the text of the file does with its comments. */
+    const contexts: Array<Parameters<TextFormat['stringify']>[1]> = [];
+    const headed: TextFormat = {
+      parse(text) {
+        return JSON.parse(text.replace(/^\/\/.*\n/, '')) as unknown;
+      },
+      stringify(value, context) {
+        contexts.push(context);
+        const header = /^\/\/.*\n/.exec(context.originalText ?? '')?.[0] ?? '';
+        return `${header}${JSON.stringify(value, null, context.space ?? 2)}\n`;
+      },
+    };
+
+    beforeEach(() => {
+      contexts.length = 0;
+    });
+
+    it('merges into the value parsed from the file, written by the format with the text of the file', () => {
+      editor.write(file('a.jsonc'), '// Kept.\n{ "name": "a", "server": { "port": 80 } }\n');
+      const jsonc = new MergeEditor(editor, createTextMergeFormat<{ name: string; server: { port: number; host: string } }>(headed));
+
+      jsonc.merge(file('a.jsonc'), { server: { host: 'localhost' } });
+
+      expect(editor.read(file('a.jsonc'))).toBe(
+        '// Kept.\n{\n  "name": "a",\n  "server": {\n    "port": 80,\n    "host": "localhost"\n  }\n}\n',
+      );
+      expect(contexts).toEqual([{ originalText: '// Kept.\n{ "name": "a", "server": { "port": 80 } }\n', space: undefined }]);
+    });
+
+    it('gives the space to the format', () => {
+      editor.write(file('a.jsonc'), '{ "a": 1 }');
+      new MergeEditor(editor, createTextMergeFormat(headed)).merge(file('a.jsonc'), { b: 2 }, { space: '\t' });
+      expect(editor.read(file('a.jsonc'))).toBe('{\n\t"a": 1,\n\t"b": 2\n}\n');
+    });
+
+    it('creates a missing file, and writes an empty one, from the value', () => {
+      const jsonc = new MergeEditor(editor, createTextMergeFormat(headed));
+      editor.write(file('empty.jsonc'), ' \n');
+
+      jsonc.merge(file('missing.jsonc'), { a: 1 });
+      jsonc.merge(file('empty.jsonc'), { a: 1 });
+
+      expect(editor.read(file('missing.jsonc'))).toBe('{\n  "a": 1\n}\n');
+      expect(editor.read(file('empty.jsonc'))).toBe('{\n  "a": 1\n}\n');
+      expect(contexts).toEqual([
+        { originalText: undefined, space: undefined },
+        { originalText: ' \n', space: undefined },
+      ]);
+    });
+
+    it('refuses a file the format cannot parse', () => {
+      editor.write(file('a.jsonc'), '{ "a": }');
+      expect(() => new MergeEditor(editor, createTextMergeFormat(headed)).merge(file('a.jsonc'), { a: 1 })).toThrow(SyntaxError);
+      expect(editor.read(file('a.jsonc'))).toBe('{ "a": }');
+    });
+
+    it('parses and stringifies with the format', () => {
+      const format = createTextMergeFormat<{ a: number }>(headed);
+      expect(format.parse!({ path: 'a.jsonc', contents: Buffer.from('// Kept.\n{ "a": 1 }') })).toEqual({ a: 1 });
+      expect(format.stringify!({ a: 1 })).toBe('{\n  "a": 1\n}\n');
+      expect(format.stringify!({ a: 1 }, { space: 4 })).toBe('{\n    "a": 1\n}\n');
+    });
+
+    it('is registered in a format editor by file name pattern', () => {
+      const files = createFormatEditor(editor.store, { mergeEditors: { 'tsconfig.json': createTextMergeFormat(headed) } });
+      files.write(file('tsconfig.json'), '// Kept.\n{ "strict": false }\n');
+      files.write(file('package.json'), '{ "name": "app" }');
+
+      files.merge(file('tsconfig.json'), { strict: true });
+      files.merge(file('package.json'), { private: true });
+
+      expect(files.read(file('tsconfig.json'))).toBe('// Kept.\n{\n  "strict": true\n}\n');
+      expect(files.parse(file('tsconfig.json'))).toEqual({ strict: true });
+      expect(files.read(file('package.json'))).toBe('{\n  "name": "app",\n  "private": true\n}\n');
     });
   });
 

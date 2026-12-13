@@ -268,6 +268,32 @@ export const jsonFormat = <Value>(): MergeFormat<Value, JsonOptions> => ({
 export const createJsonEditor = <Value = Record<string, unknown>>(editor: FormatEditorBase): MergeEditor<Value, JsonOptions> =>
   new MergeEditor(editor, jsonFormat<Value>());
 
+/**
+ * A text format: the value of a file parsed from its text, and written knowing the text it replaces, so it can keep
+ * what parsing loses, like comments. The `json` option of mem-fs-editor is one, as `jsonc` of `@mem-fs/jsonc`.
+ */
+export type TextFormat = {
+  /** Converts the text of a file to a value. Throws on a text it cannot parse. */
+  parse: (text: string) => unknown;
+  /** Converts a value to the text of a file: `originalText` is the text it replaces, undefined for a new file. */
+  stringify: (value: unknown, context: { originalText?: string | undefined; space?: string | number | undefined }) => string;
+};
+
+/**
+ * Create a merge format from a text format: a value is merged with `deepMerge()` into the value parsed from the file,
+ * and written by the format with the text of the file, which it patches. A file which doesn't exist, or is empty, is
+ * written from the value merged.
+ */
+export const createTextMergeFormat = <Value = Record<string, unknown>>(format: TextFormat): MergeFormat<Value, JsonOptions> => ({
+  parse: ({ contents }) => format.parse(contents.toString()) as Value,
+  stringify: (value, { space } = {}) => format.stringify(value, { space }),
+  merge({ contents }, value, { space } = {}) {
+    const originalText = contents?.toString();
+    const merged = originalText === undefined || originalText.trim() === '' ? value : deepMerge(format.parse(originalText) as Value, value);
+    return format.stringify(merged, { originalText, space });
+  },
+});
+
 /** The file name pattern of the built-in JSON merge editor, used when no other matches. */
 const JSON_PATTERN = '*.json';
 
