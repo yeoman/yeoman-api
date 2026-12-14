@@ -11,7 +11,7 @@ A render format of [`@yeoman/format-editor`](../format-editor), rendering templa
 import { createFormatEditor } from '@yeoman/format-editor';
 import { createEjsFormat } from '@yeoman/ejs-format';
 
-const files = createFormatEditor(store, { renderEditors: { '*.ejs': createEjsFormat({ compiledTemplates: true }) } });
+const files = createFormatEditor(store, { renderEditors: { '*.ejs': createEjsFormat() } });
 files.copyTpl('templates/**', 'app', { name: 'app' }); // `.ejs` templates rendered by this package, the others by mem-fs-editor
 ```
 
@@ -21,7 +21,7 @@ Over any editor of the store, with `render()` and `renderAsync()`, it is given t
 import { RenderEditor } from '@yeoman/format-editor';
 import { createEjsFormat } from '@yeoman/ejs-format';
 
-const ejsEditor = new RenderEditor(editor, createEjsFormat({ compiledTemplates: true }));
+const ejsEditor = new RenderEditor(editor, createEjsFormat());
 ejsEditor.render('templates/**', 'app', { name: 'app' });
 await ejsEditor.renderAsync('templates/**', 'app', { name: 'app' });
 ```
@@ -40,7 +40,7 @@ Options: `createEjsFormat({ renderOptions })` for every render, and `{ renderOpt
 
 ## Compiled templates
 
-With `compiledTemplates: true`, a template with a compiled file next to it on disk, `<template>.cjs`, is rendered by that file instead of EJS, so a package can publish its templates compiled.
+A template with a compiled file next to it on disk, `<template>.cjs`, is rendered by that file instead of EJS, so a package can publish its templates compiled. `compiledTemplates: false` renders every template with EJS, ignoring the compiled files.
 
 - The compiled file is a CommonJS module exporting the function EJS compiles the template to, `function (locals, escapeFn, include)`; `compileTemplate(text, options)`, imported from `@yeoman/ejs-format/compile`, gives its contents, with the options it was compiled with.
 - The EJS options that change the compiled function (`localsName`, `_with`, `strict`, the delimiters and `rmWhitespace`) must be the same in the render: else the render throws, as the compiled function cannot apply them. A compiled file without its options is taken as compiled with EJS's defaults.

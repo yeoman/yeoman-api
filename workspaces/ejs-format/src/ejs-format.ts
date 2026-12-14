@@ -25,7 +25,7 @@ export type EjsRenderOptions = CompiledTemplateOptions & {
 export type EjsFormatOptions = {
   /**
    * Render `<template>.cjs`, the compiled file of a template (see `compileTemplate()`), instead of the template, when it
-   * exists next to the template on disk. Its includes must be compiled templates too.
+   * exists next to the template on disk. Its includes must be compiled templates too. True by default.
    */
   compiledTemplates?: boolean;
   /** EJS options for every render, under the options of each call. */
@@ -52,7 +52,7 @@ const outputPath = (renderedPath: string, to: string) => (to.endsWith('.ejs') ? 
  * Create the EJS render format: templates rendered with EJS, to give to a format editor.
  */
 export function createEjsFormat<Data extends EjsData = EjsData>({
-  compiledTemplates = false,
+  compiledTemplates = true,
   renderOptions: defaultOptions = {},
 }: EjsFormatOptions = {}): RenderFormat<Data, EjsRenderOptions> {
   const prepare = ({ sourcePath, destinationPath, to, contents }: FormatFile, data: Data, options?: EjsRenderOptions): Prepared => {
