@@ -560,6 +560,12 @@ export class Conflicter {
     return createParallelFileTransform<ConflicterFileInternal>(
       'conflicter',
       async (file: ConflicterFileInternal) => {
+        if (file.path === yoResolveFilePath && !isFilePending(file)) {
+          // Not pending, it is only held back, for the ignored files to be appended to it.
+          yoResolveFile = file;
+          return false;
+        }
+
         const conflicterFile = await this.checkForCollision(file);
         const action = conflicterFile.conflicter;
 
