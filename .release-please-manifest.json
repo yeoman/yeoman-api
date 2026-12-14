@@ -1,7 +1,7 @@
 {
   "workspaces/adapter": "6.0.1",
-  "workspaces/conflicter": "4.5.0",
-  "workspaces/ejs-format": "0.1.0",
+  "workspaces/conflicter": "4.6.0",
+  "workspaces/ejs-format": "0.1.1",
   "workspaces/eslint": "1.1.0",
   "workspaces/file-util": "1.0.0",
   "workspaces/format-editor": "0.1.0",
