@@ -433,7 +433,8 @@ describe('Conflicter', () => {
       );
 
       expect(printDiffSpy).not.toHaveBeenCalled();
-      assert.deepStrictEqual(forwarded, [missingFile, directory]);
+      // The conflicter checks the files concurrently, forwarding them in no order.
+      assert.deepStrictEqual(new Set(forwarded), new Set([missingFile, directory]));
       assert.equal(missingFile.state, undefined);
       assert.equal(directory.state, undefined);
     });
