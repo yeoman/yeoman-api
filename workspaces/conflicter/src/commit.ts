@@ -3,10 +3,11 @@
 export { type CommitOptions, createCommitTransform } from './commit-file.ts';
 export {
   type FileFunction,
-  type FileStateRecord,
   type FileTransformOptions,
   type FileTransformRecord,
   createFileTransform,
   createParallelFileTransform,
+  getFileStatePasses,
   getFileStateRecord,
 } from './file-transform.ts';
+export type { FileStatePass } from './state.ts';

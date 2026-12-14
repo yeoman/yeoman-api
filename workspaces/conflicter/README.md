@@ -33,11 +33,11 @@ The filter takes the pending files and the `.yo-resolve` files.
 
 The conflicter and the commit read and write the state of a file of the store on the fields mem-fs and mem-fs-editor use (`state`, `stateCleared`, `committed`, `isNew`), so the files stay compatible with an editor sharing the store.
 
-What a file transform records of a file, in its `conflicterState`, is valid until its next commit. When the file is committed, or cleared without a commit, the `conflicterState` is moved, as `records`, with its state to its `conflicterHistory`, which keeps the last 2 clears, the oldest first:
+The passes the file transforms record on a file, in its `conflicterState`, are kept until its next commit, in the order they ran. When the file is committed, or cleared without a commit, they are moved with its state to its `conflicterHistory`, which keeps the last 2 clears, the oldest first:
 
 ```js
 file.conflicterHistory;
-// [{ state: 'modified', committed: true, records: { formatter: { changed: true, contents: … } } }]
+// [{ state: 'modified', committed: true, passes: [{ name: 'formatter', changed: true, contents: … }] }]
 ```
 
 A store lasts one generation, which commits a file a few times, and a reader needs its last clear: 2 keeps the one before it too, without holding the contents of every pass of a long run.
@@ -53,10 +53,10 @@ A transform of a commit is made from a function of a file, with a name, with the
 
 The function is called on the modified files, those of `options.filter` among them when it is given; with `options.modifiedOnly: false` it is called on every file, or on every file of the filter, like the commit does. The others are forwarded as they are. Both functions give a Node `Duplex` stream, which also goes in `store.pipeline()`. A file is forwarded unless the function returns `false`, which holds it back: `options.flush(push)`, called once every file went through, can forward it then. The conflicter and the commit transforms of this package are made this way.
 
-With `options.record`, the transform records its pass in the conflicter state of each file it is called on, under its name: whether it changed the contents, and the contents the file had before it when it changed them and `record.contents` is set. A file it was not called on, out of the filter, has no record. At the next commit of the file, the record moves to its `conflicterHistory`:
+With `options.record`, the transform adds its pass at the end of the passes of each file it is called on: its name, whether it changed the contents, and the contents the file had before it when it changed them and `record.contents` is set. A file it was not called on, out of the filter, gets no pass. At the next commit of the file, the passes move to its `conflicterHistory`:
 
 ```js
-import { createParallelFileTransform, getFileStateRecord } from '@yeoman/conflicter/commit';
+import { createParallelFileTransform, getFileStatePasses, getFileStateRecord } from '@yeoman/conflicter/commit';
 
 const transform = createParallelFileTransform(
   'formatter',
@@ -66,8 +66,9 @@ const transform = createParallelFileTransform(
   { record: { contents: true } },
 );
 
-getFileStateRecord(file, 'formatter'); // { changed: true, contents: <the contents before the formatter> }, until the next commit
-file.conflicterHistory; // [{ state: 'modified', committed: true, records: { formatter: { changed: true, contents: … } } }], after it
+getFileStatePasses(file); // [{ name: 'formatter', changed: true, contents: <the contents before the formatter> }], until the next commit
+getFileStateRecord(file, 'formatter'); // the last pass of the formatter
+file.conflicterHistory; // [{ state: 'modified', committed: true, passes: [{ name: 'formatter', … }] }], after it
 ```
 
 The conflicter can give how the transforms of a commit record, from its `record` option, for them to share it:
@@ -77,7 +78,7 @@ const conflicter = new Conflicter(adapter, { record: { contents: true } });
 const transform = createParallelFileTransform('formatter', format, { ...conflicter.getTransformOptions(), filter });
 ```
 
-A later pass of the same name replaces the record. The contents are compared as buffers, and the contents before are the buffer the file had: a function changes the contents by giving the file a new buffer, not by writing into the one it has, which would change the contents recorded before it too.
+A transform run again on a file adds another pass, after the ones before it. The contents are compared as buffers, and the contents before are the buffer the file had: a function changes the contents by giving the file a new buffer, not by writing into the one it has, which would change the contents recorded before it too.
 
 ## License
 

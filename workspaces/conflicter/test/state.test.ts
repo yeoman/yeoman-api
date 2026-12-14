@@ -27,6 +27,9 @@ const commitLike12 = (file: StatefulFile): void => {
   delete file.isNew;
 };
 
+/** The conflicter state of the passes of the transforms of these names. */
+const passes = (...names: string[]) => ({ passes: names.map(name => ({ name, changed: true })) });
+
 describe('state', () => {
   let file: StatefulFile;
 
@@ -54,7 +57,7 @@ describe('state', () => {
     file.isNew = true;
     file.stateCleared = 'deleted';
     file.committed = true;
-    file.conflicterState = { tool: 'pending' };
+    file.conflicterState = passes('pending');
     file.conflicterHistory = [{ state: 'modified', committed: true }];
 
     resetFile(file);
@@ -63,26 +66,25 @@ describe('state', () => {
   });
 
   it('setConflicterState()', () => {
-    setConflicterState(file, { a: 1, b: 1 });
-    setConflicterState(file, { b: 2 });
+    setConflicterState(file, passes('a'));
+    setConflicterState(file, passes('a', 'b'));
 
-    expect(file.conflicterState).toEqual({ a: 1, b: 2 });
-    expect(Object.keys(file.conflicterState ?? {})).toEqual(['a', 'b']);
+    expect(file.conflicterState).toEqual(passes('a', 'b'));
   });
 
   describe('getConflicterState()', () => {
     it('gives the conflicter state of a file', () => {
       setFileState(file, 'modified');
-      setConflicterState(file, { tool: 'pending' });
+      setConflicterState(file, passes('pending'));
 
-      expect(getConflicterState(file)).toEqual({ tool: 'pending' });
+      expect(getConflicterState(file)).toEqual(passes('pending'));
     });
 
     it('gives the conflicter state set directly, which no clear makes stale', () => {
-      file.conflicterState = { tool: 'pending' };
+      file.conflicterState = passes('pending');
       commitLike12(file);
 
-      expect(getConflicterState(file)).toEqual({ tool: 'pending' });
+      expect(getConflicterState(file)).toEqual(passes('pending'));
     });
 
     it('gives nothing for a file without conflicter state', () => {
@@ -91,7 +93,7 @@ describe('state', () => {
 
     it('drops the conflicter state of a file whose state a committer that does not know it cleared', () => {
       setFileState(file, 'modified');
-      setConflicterState(file, { tool: 'pending' });
+      setConflicterState(file, passes('pending'));
       file.committed = true;
       commitLike12(file);
 
@@ -100,7 +102,7 @@ describe('state', () => {
     });
 
     it('drops the conflicter state of a file first committed by a committer that does not know it', () => {
-      setConflicterState(file, { tool: 'pending' });
+      setConflicterState(file, passes('pending'));
       setFileState(file, 'modified');
       commitLike12(file);
 
@@ -110,18 +112,18 @@ describe('state', () => {
     it('keeps the conflicter state of a file committed before it was set', () => {
       setFileState(file, 'modified');
       markCommitted(file);
-      setConflicterState(file, { tool: 'pending' });
+      setConflicterState(file, passes('pending'));
 
-      expect(getConflicterState(file)).toEqual({ tool: 'pending' });
+      expect(getConflicterState(file)).toEqual(passes('pending'));
     });
 
     it('merges new values only into a conflicter state still valid', () => {
       setFileState(file, 'modified');
-      setConflicterState(file, { stale: true });
+      setConflicterState(file, passes('stale'));
       commitLike12(file);
-      setConflicterState(file, { fresh: true });
+      setConflicterState(file, passes('fresh'));
 
-      expect(getConflicterState(file)).toEqual({ fresh: true });
+      expect(getConflicterState(file)).toEqual(passes('fresh'));
     });
   });
 
@@ -150,7 +152,7 @@ describe('state', () => {
 
     it('moves the conflicter state with the state to the end of conflicterHistory', () => {
       setFileState(file, 'modified');
-      setConflicterState(file, { tool: 'first' });
+      setConflicterState(file, passes('first'));
       clearFileState(file);
 
       setFileState(file, 'deleted');
@@ -159,16 +161,16 @@ describe('state', () => {
       expect(file.conflicterState).toBeUndefined();
       expect('conflicterState' in file).toBe(false);
       expect(file.conflicterHistory).toEqual([
-        { records: { tool: 'first' }, state: 'modified', committed: false },
+        { ...passes('first'), state: 'modified', committed: false },
         { state: 'deleted', committed: false },
       ]);
     });
 
     it('moves the conflicter state of a file without state', () => {
-      setConflicterState(file, { tool: 'pending' });
+      setConflicterState(file, passes('pending'));
       clearFileState(file);
 
-      expect(file.conflicterHistory).toEqual([{ records: { tool: 'pending' }, committed: false }]);
+      expect(file.conflicterHistory).toEqual([{ ...passes('pending'), committed: false }]);
       expect(file.stateCleared).toBeUndefined();
     });
 
@@ -180,7 +182,7 @@ describe('state', () => {
 
     it('records no stale conflicter state', () => {
       setFileState(file, 'modified');
-      setConflicterState(file, { stale: true });
+      setConflicterState(file, passes('stale'));
       commitLike12(file);
       setFileState(file, 'deleted');
       clearFileState(file);
@@ -192,32 +194,30 @@ describe('state', () => {
   describe('markCommitted()', () => {
     it('records a commit in conflicterHistory', () => {
       setFileState(file, 'modified');
-      setConflicterState(file, { tool: 'pending' });
+      setConflicterState(file, passes('pending'));
       markCommitted(file);
 
-      expect(file.conflicterHistory).toEqual([{ records: { tool: 'pending' }, state: 'modified', committed: true }]);
+      expect(file.conflicterHistory).toEqual([{ ...passes('pending'), state: 'modified', committed: true }]);
     });
 
     it('keeps the keys of the conflicter state apart from the state of the entry', () => {
       setFileState(file, 'modified');
-      setConflicterState(file, { state: 'of a tool', committed: 'of a tool' });
+      setConflicterState(file, passes('state', 'committed'));
       markCommitted(file);
 
-      expect(file.conflicterHistory).toEqual([
-        { records: { state: 'of a tool', committed: 'of a tool' }, state: 'modified', committed: true },
-      ]);
+      expect(file.conflicterHistory).toEqual([{ ...passes('state', 'committed'), state: 'modified', committed: true }]);
     });
 
     it('keeps the last clears of a file only, the oldest first', () => {
       for (const cycle of [1, 2, 3]) {
         setFileState(file, 'modified');
-        setConflicterState(file, { cycle });
+        setConflicterState(file, passes(`cycle ${cycle}`));
         markCommitted(file);
       }
 
       expect(file.conflicterHistory).toEqual([
-        { records: { cycle: 2 }, state: 'modified', committed: true },
-        { records: { cycle: 3 }, state: 'modified', committed: true },
+        { ...passes('cycle 2'), state: 'modified', committed: true },
+        { ...passes('cycle 3'), state: 'modified', committed: true },
       ]);
       expect(file.conflicterHistory).toHaveLength(CONFLICTER_HISTORY_LIMIT);
     });

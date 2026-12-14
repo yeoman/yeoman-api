@@ -7,17 +7,24 @@ import fs from 'node:fs';
 
 export type FileState = 'modified' | 'deleted';
 
-/**
- * What is kept of a file until its next commit, cleared with its pending state: tools sharing the store keep there
- * what is valid only until the file is committed, under a key of their own.
- */
-export type ConflicterState = Record<string, unknown>;
+/** A pass of a file transform on a file, recorded in its conflicter state. */
+export type FileStatePass = {
+  /** The name of the transform. */
+  name: string;
+  /** Whether the pass changed the contents of the file. */
+  changed: boolean;
+  /** The contents of the file before the pass, when it changed them and the pass records them. */
+  contents?: Buffer | null;
+};
 
-/**
- * A file at one of its clears: its state, whether the clear was a commit, and its conflicter state as `records`, apart
- * from the two, so no key of a tool takes their place.
- */
-export type ConflicterHistoryEntry = { state?: FileState; committed: boolean; records?: ConflicterState };
+/** What is kept of a file until its next commit, cleared with its pending state. */
+export type ConflicterState = {
+  /** The passes of the file transforms on the file, in the order they ran. */
+  passes?: FileStatePass[];
+};
+
+/** A file at one of its clears: its state, whether the clear was a commit, and the passes on it before. */
+export type ConflicterHistoryEntry = { state?: FileState; committed: boolean; passes?: FileStatePass[] };
 
 export interface StatefulFile {
   path: string;
@@ -118,7 +125,7 @@ const clearConflicterState = (file: StatefulFile, committed: boolean): void => {
     const entry: ConflicterHistoryEntry = {
       ...(state != null && { state }),
       committed,
-      ...(conflicterState != null && { records: conflicterState }),
+      ...(conflicterState?.passes != null && { passes: conflicterState.passes }),
     };
     file.conflicterHistory = [...(file.conflicterHistory ?? []), entry].slice(-CONFLICTER_HISTORY_LIMIT);
   }

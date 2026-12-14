@@ -39,12 +39,12 @@ describe('commit', () => {
 
     it('moves the conflicter state of a written file to its state history, as a commit', async () => {
       const file = modifiedFile('file.txt');
-      setConflicterState(file, { tool: { status: 'force' } });
+      setConflicterState(file, { passes: [{ name: 'formatter', changed: true }] });
 
       await commitFile(file);
 
       expect(file.conflicterState).toBeUndefined();
-      expect(file.conflicterHistory).toEqual([{ records: { tool: { status: 'force' } }, state: 'modified', committed: true }]);
+      expect(file.conflicterHistory).toEqual([{ passes: [{ name: 'formatter', changed: true }], state: 'modified', committed: true }]);
     });
 
     it('writes a new file with its mode', async () => {

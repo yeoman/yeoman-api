@@ -2,18 +2,7 @@ import type { Buffer } from 'node:buffer';
 import { type Duplex, Transform } from 'node:stream';
 import { type FileTransform } from 'mem-fs';
 import { transform } from 'p-transform';
-import { type CommitFile, getConflicterState, setConflicterState } from './state.ts';
-
-/**
- * A pass of a file transform, recorded under its name in the conflicter state of a file, and with it in its conflicter
- * history at its next commit.
- */
-export type FileStateRecord = {
-  /** Whether the pass changed the contents of the file. */
-  changed: boolean;
-  /** The contents of the file before the pass, when it changed them and the pass records them. */
-  contents?: Buffer | null;
-};
+import { type CommitFile, type FileStatePass, getConflicterState, setConflicterState } from './state.ts';
 
 /**
  * Whether a file transform records its pass in the file state: `true` whether it changed the contents, and
@@ -32,7 +21,7 @@ export type FileTransformOptions<F extends CommitFile = CommitFile> = {
   /** Called once every file went through, with `push` to forward files it held back or adds. */
   flush?: (push: (file: F) => void) => Promise<void> | void;
   /**
-   * Record the pass in the conflicter state of each file it is called on, under the name of the transform: whether it
+   * Record the pass, with the name of the transform, at the end of the passes of each file it is called on: whether it
    * changed the contents, and the contents the file had before it when it changed them and `contents` is set. Off by
    * default.
    */
@@ -42,14 +31,28 @@ export type FileTransformOptions<F extends CommitFile = CommitFile> = {
 /** Called on a file of the filter: it is forwarded, unless the function returns `false`, which holds it back. */
 export type FileFunction<F extends CommitFile = CommitFile> = (file: F) => Promise<void | boolean> | void | boolean;
 
-/** Record a pass of a file transform in the conflicter state of a file, under `name`, replacing an earlier one. */
-const recordFileState = (file: CommitFile, name: string, record: FileStateRecord): void => {
-  setConflicterState(file, { [name]: record });
+/**
+ * The passes of the file transforms on a file since its last commit, in the order they ran, with the ones of the same
+ * transform when it ran more than once.
+ */
+export const getFileStatePasses = (file: CommitFile): readonly FileStatePass[] => getConflicterState(file)?.passes ?? [];
+
+/** The last pass of a file transform on a file since its last commit. */
+export const getFileStateRecord = (file: CommitFile, name: string): FileStatePass | undefined => {
+  const passes = getFileStatePasses(file);
+  for (let index = passes.length - 1; index >= 0; index--) {
+    if (passes[index].name === name) {
+      return passes[index];
+    }
+  }
+
+  return undefined;
 };
 
-/** The record of a pass of a file transform, until the next commit of the file. */
-export const getFileStateRecord = (file: CommitFile, name: string): FileStateRecord | undefined =>
-  getConflicterState(file)?.[name] as FileStateRecord | undefined;
+/** Add a pass at the end of the passes of a file, in a new array, for the one other code holds to stay as it read it. */
+const recordFileState = (file: CommitFile, pass: FileStatePass): void => {
+  setConflicterState(file, { passes: [...getFileStatePasses(file), pass] });
+};
 
 const isFileModified = (file: CommitFile): boolean => file.state === 'modified';
 
@@ -71,7 +74,8 @@ const createPass =
     const forward = await fileFunction(file);
     if (record) {
       const changed = !sameContents(before, file.contents);
-      recordFileState(file, name, {
+      recordFileState(file, {
+        name,
         changed,
         ...(changed && typeof record === 'object' && record.contents && { contents: before }),
       });

@@ -9,6 +9,7 @@ import {
   type FileTransformOptions,
   createFileTransform,
   createParallelFileTransform,
+  getFileStatePasses,
   getFileStateRecord,
 } from '../src/file-transform.ts';
 import { TestAdapter } from '@yeoman/adapter/testing';
@@ -131,8 +132,8 @@ describe('file transforms', () => {
           [file('a'), file('b')],
         );
 
-        expect(getFileStateRecord(changed, 'prettier')).toEqual({ changed: true });
-        expect(getFileStateRecord(unchanged, 'prettier')).toEqual({ changed: false });
+        expect(getFileStateRecord(changed, 'prettier')).toEqual({ name: 'prettier', changed: true });
+        expect(getFileStateRecord(unchanged, 'prettier')).toEqual({ name: 'prettier', changed: false });
       });
 
       it('records the contents the file had before the pass', async () => {
@@ -150,10 +151,10 @@ describe('file transforms', () => {
           [original],
         );
 
-        expect(getFileStateRecord(passed, 'eslint')).toEqual({ changed: true, contents: before });
+        expect(getFileStateRecord(passed, 'eslint')).toEqual({ name: 'eslint', changed: true, contents: before });
         markCommitted(passed);
         expect(passed.conflicterHistory).toEqual([
-          { records: { eslint: { changed: true, contents: before } }, state: 'modified', committed: true },
+          { passes: [{ name: 'eslint', changed: true, contents: before }], state: 'modified', committed: true },
         ]);
       });
 
@@ -163,7 +164,7 @@ describe('file transforms', () => {
           [file('a'), file('b', 'b', 'deleted')],
         );
 
-        expect(getFileStateRecord(unchanged, 'eslint')).toEqual({ changed: false });
+        expect(getFileStateRecord(unchanged, 'eslint')).toEqual({ name: 'eslint', changed: false });
         expect(getFileStateRecord(filtered, 'eslint')).toBeUndefined();
       });
 
@@ -235,7 +236,7 @@ describe('file transforms', () => {
       [file('b')],
     );
 
-    expect(getFileStateRecord(recorded, 'formatter')).toEqual({ changed: true, contents: before });
+    expect(getFileStateRecord(recorded, 'formatter')).toEqual({ name: 'formatter', changed: true, contents: before });
     expect(getFileStateRecord(unrecorded, 'formatter')).toBeUndefined();
   });
 
@@ -257,6 +258,28 @@ describe('file transforms', () => {
     );
 
     expect(forwarded.map(passed => passed.path)).toEqual(['/a']);
+  });
+
+  it('records the passes of the transforms in the order they ran, a transform run again included', async () => {
+    const append = (text: string) => (changed: CommitFile) => {
+      changed.contents = Buffer.from(`${changed.contents!.toString()}${text}`);
+    };
+    const original = file('a', 'a');
+
+    await run(createFileTransform('first', append('1'), { record: { contents: true } }), [original]);
+    await run(
+      createParallelFileTransform('second', () => {}, { record: true }),
+      [original],
+    );
+    await run(createFileTransform('first', append('2'), { record: { contents: true } }), [original]);
+
+    expect(getFileStatePasses(original)).toEqual([
+      { name: 'first', changed: true, contents: Buffer.from('a') },
+      { name: 'second', changed: false },
+      { name: 'first', changed: true, contents: Buffer.from('a1') },
+    ]);
+    expect(getFileStateRecord(original, 'first')).toEqual({ name: 'first', changed: true, contents: Buffer.from('a1') });
+    expect(getFileStatePasses(file('b'))).toEqual([]);
   });
 
   it('createFileTransform() calls the function on one file at a time, forwarding them in order', async () => {
