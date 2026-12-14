@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [4.7.0](https://github.com/yeoman/yeoman-api/compare/@yeoman/conflicter@4.6.0...@yeoman/conflicter@4.7.0) (2026-12-14)
+
+
+### Features
+
+* **conflicter:** record the pass of the conflicter on the .yo-resolve file ([#450](https://github.com/yeoman/yeoman-api/issues/450)) ([496d3d0](https://github.com/yeoman/yeoman-api/commit/496d3d0381d3bb73cd5dfa94fb0c25dd9f6db5a4))
+
+
+### Bug Fixes
+
+* **conflicter:** check only the pending files ([#449](https://github.com/yeoman/yeoman-api/issues/449)) ([bc1b86c](https://github.com/yeoman/yeoman-api/commit/bc1b86cb46ab26176c33c07244e895b872053683))
+
 ## [4.6.0](https://github.com/yeoman/yeoman-api/compare/@yeoman/conflicter@4.5.0...@yeoman/conflicter@4.6.0) (2026-12-14)
 
 
