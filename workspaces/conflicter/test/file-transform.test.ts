@@ -11,7 +11,7 @@ import {
   getFileStateRecord,
 } from '../src/file-transform.ts';
 import { TestAdapter } from '@yeoman/adapter/testing';
-import { Conflicter } from '../src/conflicter.ts';
+import { Conflicter, getFileTransformOptions } from '../src/conflicter.ts';
 import { type CommitFile, markCommitted } from '../src/state.ts';
 
 const file = (name: string, contents = name, state: CommitFile['state'] = 'modified'): CommitFile =>
@@ -99,7 +99,7 @@ describe('file transforms', () => {
         expect(passed.conflicterState).toBeUndefined();
       });
 
-      it('records the pass under its name on a file whose contents it changes', async () => {
+      it('records the pass under its name, and whether it changed the contents', async () => {
         const [changed, unchanged] = await run(
           create(
             'prettier',
@@ -111,8 +111,8 @@ describe('file transforms', () => {
           [file('a'), file('b')],
         );
 
-        expect(getFileStateRecord(changed, 'prettier')).toEqual({});
-        expect(getFileStateRecord(unchanged, 'prettier')).toBeUndefined();
+        expect(getFileStateRecord(changed, 'prettier')).toEqual({ changed: true });
+        expect(getFileStateRecord(unchanged, 'prettier')).toEqual({ changed: false });
       });
 
       it('records the contents the file had before the pass', async () => {
@@ -130,9 +130,21 @@ describe('file transforms', () => {
           [original],
         );
 
-        expect(getFileStateRecord(passed, 'eslint')).toEqual({ contents: before });
+        expect(getFileStateRecord(passed, 'eslint')).toEqual({ changed: true, contents: before });
         markCommitted(passed);
-        expect(passed.conflicterHistory).toEqual([{ eslint: { contents: before }, state: 'modified', committed: true }]);
+        expect(passed.conflicterHistory).toEqual([
+          { records: { eslint: { changed: true, contents: before } }, state: 'modified', committed: true },
+        ]);
+      });
+
+      it('records no contents for a pass that changed none, nor a file out of the filter', async () => {
+        const [unchanged, filtered] = await run(
+          create('eslint', () => {}, { record: { contents: true } }),
+          [file('a'), file('b', 'b', 'deleted')],
+        );
+
+        expect(getFileStateRecord(unchanged, 'eslint')).toEqual({ changed: false });
+        expect(getFileStateRecord(filtered, 'eslint')).toBeUndefined();
       });
 
       it('holds back a file the function returns false for, forwarded by the flush', async () => {
@@ -203,8 +215,13 @@ describe('file transforms', () => {
       [file('b')],
     );
 
-    expect(getFileStateRecord(recorded, 'formatter')).toEqual({ contents: before });
+    expect(getFileStateRecord(recorded, 'formatter')).toEqual({ changed: true, contents: before });
     expect(getFileStateRecord(unrecorded, 'formatter')).toBeUndefined();
+  });
+
+  it('takes how to record from the options of a conflicter, without the conflicter', () => {
+    expect(getFileTransformOptions({ record: { contents: true } })).toEqual({ record: { contents: true } });
+    expect(getFileTransformOptions()).toEqual({ record: false });
   });
 
   it('createFileTransform() calls the function on one file at a time, forwarding them in order', async () => {

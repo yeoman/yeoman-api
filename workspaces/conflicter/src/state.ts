@@ -14,9 +14,10 @@ export type FileState = 'modified' | 'deleted';
 export type ConflicterState = Record<string, unknown>;
 
 /**
- * A file at one of its clears: its conflicter state, its state, and whether the clear was a commit.
+ * A file at one of its clears: its state, whether the clear was a commit, and its conflicter state as `records`, apart
+ * from the two, so no key of a tool takes their place.
  */
-export type ConflicterHistoryEntry = ConflicterState & { state?: FileState; committed: boolean };
+export type ConflicterHistoryEntry = { state?: FileState; committed: boolean; records?: ConflicterState };
 
 export interface StatefulFile {
   path: string;
@@ -114,9 +115,12 @@ const clearConflicterState = (file: StatefulFile, committed: boolean): void => {
   const conflicterState = getConflicterState(file);
   if (state != null || conflicterState != null) {
     // A new array, for the history other code holds to stay as it read it.
-    file.conflicterHistory = [...(file.conflicterHistory ?? []), { ...conflicterState, ...(state != null && { state }), committed }].slice(
-      -CONFLICTER_HISTORY_LIMIT,
-    );
+    const entry: ConflicterHistoryEntry = {
+      ...(state != null && { state }),
+      committed,
+      ...(conflicterState != null && { records: conflicterState }),
+    };
+    file.conflicterHistory = [...(file.conflicterHistory ?? []), entry].slice(-CONFLICTER_HISTORY_LIMIT);
   }
 
   if (state != null) {

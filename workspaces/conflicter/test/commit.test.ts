@@ -44,7 +44,7 @@ describe('commit', () => {
       await commitFile(file);
 
       expect(file.conflicterState).toBeUndefined();
-      expect(file.conflicterHistory).toEqual([{ tool: { status: 'force' }, state: 'modified', committed: true }]);
+      expect(file.conflicterHistory).toEqual([{ records: { tool: { status: 'force' } }, state: 'modified', committed: true }]);
     });
 
     it('writes a new file with its mode', async () => {
@@ -102,6 +102,20 @@ describe('commit', () => {
       expect(file.conflicterHistory).toEqual([{ state: 'deleted', committed: true }]);
     });
 
+    it('marks a modified and a deleted file committed without touching the disk, with write false', async () => {
+      const modified = modifiedFile('new.txt');
+      const deleted = { path: path.join(root, 'file.txt'), contents: null, state: 'deleted' } as CommitFile;
+      fs.writeFileSync(deleted.path, 'content');
+
+      await commitFile(modified, { write: false });
+      await commitFile(deleted, { write: false });
+
+      expect(fs.existsSync(modified.path)).toBe(false);
+      expect(fs.readFileSync(deleted.path, 'utf8')).toBe('content');
+      expect(modified.conflicterHistory).toEqual([{ state: 'modified', committed: true }]);
+      expect(deleted.conflicterHistory).toEqual([{ state: 'deleted', committed: true }]);
+    });
+
     it('clears the state of a deleted file that is not on disk, without a commit', async () => {
       const file = { path: path.join(root, 'file.txt'), contents: null, state: 'deleted' } as CommitFile;
 
@@ -125,6 +139,15 @@ describe('commit', () => {
   });
 
   describe('createCommitTransform()', () => {
+    it('commits in memory with write false', async () => {
+      const file = modifiedFile('a.txt');
+
+      await pipeline([Readable.from([file]), createCommitTransform({ write: false }), passthrough()] as any[]);
+
+      expect(fs.existsSync(file.path)).toBe(false);
+      expect(file.committed).toBe(true);
+    });
+
     it('commits each file and forwards it', async () => {
       const files = [modifiedFile('a.txt', 'a'), modifiedFile('b.txt', 'b')];
       const forwarded: CommitFile[] = [];

@@ -9,13 +9,15 @@ import { type CommitFile, getConflicterState, setConflicterState } from './state
  * history at its next commit.
  */
 export type FileStateRecord = {
-  /** The contents of the file before the pass, when recorded with `contents`. */
+  /** Whether the pass changed the contents of the file. */
+  changed: boolean;
+  /** The contents of the file before the pass, when it changed them and the pass records them. */
   contents?: Buffer | null;
 };
 
 /**
- * Whether a file transform records its pass in the file state: `true` without the contents, `{ contents: true }` with
- * the contents the file had before it.
+ * Whether a file transform records its pass in the file state: `true` whether it changed the contents, and
+ * `{ contents: true }` with the contents the file had before it, when it changed them.
  */
 export type FileTransformRecord = boolean | { contents?: boolean };
 
@@ -25,8 +27,9 @@ export type FileTransformOptions<F extends CommitFile = CommitFile> = {
   /** Called once every file went through, with `push` to forward files it held back or adds. */
   flush?: (push: (file: F) => void) => Promise<void> | void;
   /**
-   * Record the pass in the conflicter state of each file whose contents it changes, under the name of the transform,
-   * with the contents the file had before it when `contents` is set. Off by default.
+   * Record the pass in the conflicter state of each file it is called on, under the name of the transform: whether it
+   * changed the contents, and the contents the file had before it when it changed them and `contents` is set. Off by
+   * default.
    */
   record?: FileTransformRecord;
 };
@@ -34,12 +37,9 @@ export type FileTransformOptions<F extends CommitFile = CommitFile> = {
 /** Called on a file of the filter: it is forwarded, unless the function returns `false`, which holds it back. */
 export type FileFunction<F extends CommitFile = CommitFile> = (file: F) => Promise<void | boolean> | void | boolean;
 
-/**
- * Record a pass of a file transform in the conflicter state of a file, under `name`, with the contents the file had
- * before it when given. A later pass of the same name replaces it.
- */
-export const recordFileState = (file: CommitFile, name: string, contents?: Buffer | null): void => {
-  setConflicterState(file, { [name]: (contents === undefined ? {} : { contents }) satisfies FileStateRecord });
+/** Record a pass of a file transform in the conflicter state of a file, under `name`, replacing an earlier one. */
+const recordFileState = (file: CommitFile, name: string, record: FileStateRecord): void => {
+  setConflicterState(file, { [name]: record });
 };
 
 /** The record of a pass of a file transform, until the next commit of the file. */
@@ -64,8 +64,12 @@ const createPass =
 
     const before = file.contents;
     const forward = await fileFunction(file);
-    if (record && !sameContents(before, file.contents)) {
-      recordFileState(file, name, typeof record === 'object' && record.contents ? before : undefined);
+    if (record) {
+      const changed = !sameContents(before, file.contents);
+      recordFileState(file, name, {
+        changed,
+        ...(changed && typeof record === 'object' && record.contents && { contents: before }),
+      });
     }
 
     return forward === false ? undefined : file;

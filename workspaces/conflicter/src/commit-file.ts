@@ -38,17 +38,28 @@ const write = async (file: CommitFile): Promise<void> => {
   }
 };
 
+export type CommitOptions = {
+  /** Write to the disk, true by default: else the files are marked committed only, like in a commit in memory. */
+  write?: boolean;
+};
+
 /**
  * Commit a file to the disk as mem-fs-editor does: a modified file is written, a deleted one that exists on disk is
  * removed, and both are marked committed. Any other file, like one a conflict resolver skipped, has its state cleared.
  * The conflicter state of the file is moved to its conflicter history with the state it had.
  */
-export const commitFile = async (file: CommitFile): Promise<void> => {
+export const commitFile = async (file: CommitFile, { write: writeToDisk = true }: CommitOptions = {}): Promise<void> => {
   if (file.state === 'modified') {
-    await write(file);
+    if (writeToDisk) {
+      await write(file);
+    }
+
     markCommitted(file);
   } else if (file.state === 'deleted' && isFilePending(file)) {
-    await fs.rm(file.path, { recursive: true });
+    if (writeToDisk) {
+      await fs.rm(file.path, { recursive: true });
+    }
+
     markCommitted(file);
   } else {
     clearFileState(file);
@@ -56,7 +67,7 @@ export const commitFile = async (file: CommitFile): Promise<void> => {
 };
 
 /**
- * The last transform of a commit: commits each file to the disk with `commitFile()`, and forwards it.
+ * The last transform of a commit: commits each file with `commitFile()`, and forwards it.
  */
-export const createCommitTransform = <F extends CommitFile = CommitFile>(): FileTransform<F> =>
-  createParallelFileTransform<F>('commit', commitFile, { filter: () => true });
+export const createCommitTransform = <F extends CommitFile = CommitFile>(options: CommitOptions = {}): FileTransform<F> =>
+  createParallelFileTransform<F>('commit', async file => commitFile(file, options), { filter: () => true });

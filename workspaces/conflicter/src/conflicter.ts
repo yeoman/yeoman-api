@@ -96,7 +96,7 @@ export type ConflicterOptions = {
   /** Customize file actions */
   customizeActions?: CustomizeActions;
   /**
-   * How the file transforms of the commit record their pass in the file state, given to them by `getTransformOptions()`.
+   * How the file transforms of the commit record their pass in the file state, given to them by `getTransformOptions()` or `getFileTransformOptions()`.
    * Off by default.
    */
   record?: FileTransformRecord;
@@ -153,7 +153,7 @@ export class Conflicter {
    * or `createFileTransform()`: how they record their pass.
    */
   getTransformOptions(): Pick<FileTransformOptions, 'record'> {
-    return { record: this.record };
+    return getFileTransformOptions({ record: this.record });
   }
 
   private log(file: ConflicterFileInternal, adapter: InputOutputAdapter = this.adapter) {
@@ -612,6 +612,18 @@ export class Conflicter {
     ) as unknown as FileTransform<CommitFile>;
   }
 }
+
+/**
+ * The options of a conflicter shared by the file transforms of a commit, to give to `createParallelFileTransform()` or
+ * `createFileTransform()`: how they record their pass. For a commit holding the options of the conflicter, not the
+ * conflicter, or without one, like a commit in memory.
+ */
+export const getFileTransformOptions = ({ record = false }: Pick<ConflicterOptions, 'record'> = {}): Pick<
+  FileTransformOptions,
+  'record'
+> => ({
+  record,
+});
 
 export const createConflicterTransform = (
   adapter: InputOutputAdapter,

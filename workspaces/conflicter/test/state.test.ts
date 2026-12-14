@@ -159,7 +159,7 @@ describe('state', () => {
       expect(file.conflicterState).toBeUndefined();
       expect('conflicterState' in file).toBe(false);
       expect(file.conflicterHistory).toEqual([
-        { tool: 'first', state: 'modified', committed: false },
+        { records: { tool: 'first' }, state: 'modified', committed: false },
         { state: 'deleted', committed: false },
       ]);
     });
@@ -168,7 +168,7 @@ describe('state', () => {
       setConflicterState(file, { tool: 'pending' });
       clearFileState(file);
 
-      expect(file.conflicterHistory).toEqual([{ tool: 'pending', committed: false }]);
+      expect(file.conflicterHistory).toEqual([{ records: { tool: 'pending' }, committed: false }]);
       expect(file.stateCleared).toBeUndefined();
     });
 
@@ -195,7 +195,17 @@ describe('state', () => {
       setConflicterState(file, { tool: 'pending' });
       markCommitted(file);
 
-      expect(file.conflicterHistory).toEqual([{ tool: 'pending', state: 'modified', committed: true }]);
+      expect(file.conflicterHistory).toEqual([{ records: { tool: 'pending' }, state: 'modified', committed: true }]);
+    });
+
+    it('keeps the keys of the conflicter state apart from the state of the entry', () => {
+      setFileState(file, 'modified');
+      setConflicterState(file, { state: 'of a tool', committed: 'of a tool' });
+      markCommitted(file);
+
+      expect(file.conflicterHistory).toEqual([
+        { records: { state: 'of a tool', committed: 'of a tool' }, state: 'modified', committed: true },
+      ]);
     });
 
     it('keeps the last clears of a file only, the oldest first', () => {
@@ -206,8 +216,8 @@ describe('state', () => {
       }
 
       expect(file.conflicterHistory).toEqual([
-        { cycle: 2, state: 'modified', committed: true },
-        { cycle: 3, state: 'modified', committed: true },
+        { records: { cycle: 2 }, state: 'modified', committed: true },
+        { records: { cycle: 3 }, state: 'modified', committed: true },
       ]);
       expect(file.conflicterHistory).toHaveLength(CONFLICTER_HISTORY_LIMIT);
     });
