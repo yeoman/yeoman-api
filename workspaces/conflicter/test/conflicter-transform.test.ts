@@ -157,7 +157,9 @@ describe('Transform stream', () => {
 
       await run([customYoResolve, defaultYoResolve, ignored], '.custom-resolve');
 
-      assert.deepStrictEqual(forwarded, [defaultYoResolve, ignored, customYoResolve]);
+      // The other files are checked concurrently, in no order, and the .yo-resolve file comes at the end.
+      assert.deepStrictEqual(new Set(forwarded.slice(0, -1)), new Set([defaultYoResolve, ignored]));
+      assert.equal(forwarded.at(-1), customYoResolve);
       assert.equal(customYoResolve.contents?.toString(), 'ignored skip\n');
       assert.equal(customYoResolve.state, 'modified');
       assert.equal(defaultYoResolve.contents, null);

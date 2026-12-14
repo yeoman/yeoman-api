@@ -19,6 +19,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./commit": {
+      "types": "./dist/commit.d.ts",
+      "import": "./dist/commit.js"
     }
   },
   "main": "./dist/index.js",
@@ -41,7 +45,6 @@
     "cli-table": "^0.3.11",
     "dateformat": "^5.0.3",
     "diff": "^9.0.0",
-    "mem-fs-editor": "^12.0.4",
     "minimatch": "^11.0.8",
     "p-transform": "^5.0.1",
     "pretty-bytes": "^7.1.0",

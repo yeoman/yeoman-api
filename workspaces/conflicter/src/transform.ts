@@ -2,16 +2,15 @@ import path from 'node:path';
 import type { InputOutputAdapter } from '@yeoman/adapter/types';
 import { transformFileField } from '@yeoman/transform';
 import { type FileTransform } from 'mem-fs';
-import { type MemFsEditorFile } from 'mem-fs-editor';
-import { isFilePending } from 'mem-fs-editor/state';
 import { type ConflicterFile, type ConflicterOptions, createConflicterTransform } from './conflicter.ts';
+import { type CommitFile, isFilePending } from './state.ts';
 import { createYoResolveTransform } from './yo-resolve.ts';
 
-export const forceFileTransform = (pattern: string): FileTransform<MemFsEditorFile> =>
+export const forceFileTransform = (pattern: string): FileTransform<CommitFile> =>
   transformFileField<'conflicter', ConflicterFile>('conflicter', 'force', { pattern, filter: isFilePending });
 
 /** Force the yeoman files: the `.yo-rc.json`, the `.yo-rc-global.json` and the `.yo-resolve` files, with their name. */
-export const forceYoFiles = ({ yoResolveFileName = '.yo-resolve' }: { yoResolveFileName?: string } = {}): FileTransform<MemFsEditorFile> =>
+export const forceYoFiles = ({ yoResolveFileName = '.yo-resolve' }: { yoResolveFileName?: string } = {}): FileTransform<CommitFile> =>
   forceFileTransform(`**/{.yo-rc.json,${yoResolveFileName},.yo-rc-global.json}`);
 
 export type ConflicterTransformsOptions = ConflicterOptions & {
@@ -27,7 +26,7 @@ export type ConflicterTransformsOptions = ConflicterOptions & {
  */
 export const createConflicterFilter =
   ({ yoResolveFileName = '.yo-resolve' }: Pick<ConflicterTransformsOptions, 'yoResolveFileName'> = {}) =>
-  (file: MemFsEditorFile): boolean =>
+  (file: CommitFile): boolean =>
     isFilePending(file) || path.basename(file.path) === yoResolveFileName;
 
 /**
@@ -38,7 +37,7 @@ export const createConflicterFilter =
 export const createConflicterTransforms = (
   adapter: InputOutputAdapter,
   { skipYoResolve, yoResolveFileName, ...conflicterOptions }: ConflicterTransformsOptions = {},
-): Array<FileTransform<MemFsEditorFile>> => [
+): Array<FileTransform<CommitFile>> => [
   ...(skipYoResolve ? [] : [createYoResolveTransform({ yoResolveFileName })]),
   forceYoFiles({ yoResolveFileName }),
   createConflicterTransform(adapter, { ...conflicterOptions, yoResolveFileName }),

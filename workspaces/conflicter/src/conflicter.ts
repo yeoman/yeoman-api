@@ -17,10 +17,9 @@ import {
   diffWords,
 } from 'diff';
 import { type FileTransform, loadFile } from 'mem-fs';
-import type { MemFsEditorFile } from 'mem-fs-editor';
-import { clearFileState, setModifiedFileState } from 'mem-fs-editor/state';
-import { transform } from 'p-transform';
 import { binaryDiff } from './binary-diff.ts';
+import { type FileTransformOptions, type FileTransformRecord, createParallelFileTransform } from './file-transform.ts';
+import { type CommitFile, clearFileState, setFileState } from './state.ts';
 
 const statusToSkipFile = [
   'skip',
@@ -48,7 +47,7 @@ type ConflicterData = {
   diskContents: Buffer;
 };
 
-export type ConflicterFile = MemFsEditorFile & {
+export type ConflicterFile = CommitFile & {
   conflicter?: ConflicterStatus;
 };
 
@@ -96,6 +95,11 @@ export type ConflicterOptions = {
   diffOptions?: DiffWordsOptionsNonabortable | DiffLinesOptionsNonabortable;
   /** Customize file actions */
   customizeActions?: CustomizeActions;
+  /**
+   * How the file transforms of the commit record their pass in the file state, given to them by `getTransformOptions()`.
+   * Off by default.
+   */
+  record?: FileTransformRecord;
 };
 
 type ConflicterTransformOptions = { yoResolveFileName?: string };
@@ -124,6 +128,7 @@ export class Conflicter {
   cwd: string;
   diffOptions?: DiffWordsOptionsNonabortable | DiffLinesOptionsNonabortable;
   customizeActions: CustomizeActions;
+  record: FileTransformRecord;
 
   constructor(adapter: InputOutputAdapter, options?: ConflicterOptions) {
     this.adapter = adapter;
@@ -135,11 +140,20 @@ export class Conflicter {
     this.cwd = path.resolve(options?.cwd ?? process.cwd());
     this.diffOptions = options?.diffOptions;
     this.customizeActions = options?.customizeActions ?? (actions => actions);
+    this.record = options?.record ?? false;
 
     if (this.bail) {
       // Bail conflicts with force option, if bail set force to false.
       this.force = false;
     }
+  }
+
+  /**
+   * The options of this conflicter shared by the file transforms of a commit, to give to `createParallelFileTransform()`
+   * or `createFileTransform()`: how they record their pass.
+   */
+  getTransformOptions(): Pick<FileTransformOptions, 'record'> {
+    return { record: this.record };
   }
 
   private log(file: ConflicterFileInternal, adapter: InputOutputAdapter = this.adapter) {
@@ -538,12 +552,13 @@ export class Conflicter {
     return (action as ConflicterStatus | undefined) ?? 'skip';
   }
 
-  createTransform({ yoResolveFileName }: ConflicterTransformOptions = {}): FileTransform<MemFsEditorFile> {
+  createTransform({ yoResolveFileName }: ConflicterTransformOptions = {}): FileTransform<CommitFile> {
     const yoResolveFilePath = path.resolve(this.cwd, yoResolveFileName ?? '.yo-resolve');
     let yoResolveFile: ConflicterFileInternal;
     let yoResolveContents = '';
 
-    return transform<ConflicterFileInternal>(
+    return createParallelFileTransform<ConflicterFileInternal>(
+      'conflicter',
       async (file: ConflicterFileInternal) => {
         const conflicterFile = await this.checkForCollision(file);
         const action = conflicterFile.conflicter;
@@ -575,27 +590,30 @@ export class Conflicter {
 
         if (file.path === yoResolveFilePath) {
           yoResolveFile = file;
-          return;
+          return false;
         }
 
-        return conflicterFile;
+        return true;
       },
-      function () {
-        if (yoResolveContents) {
-          yoResolveFile ??= loadFile(yoResolveFilePath) as unknown as ConflicterFileInternal;
-          setModifiedFileState(yoResolveFile);
-          const oldContents = yoResolveFile.contents?.toString() ?? '';
-          yoResolveFile.contents = Buffer.from(oldContents + yoResolveContents);
-          this.push(yoResolveFile);
-        } else if (yoResolveFile) {
-          this.push(yoResolveFile);
-        }
+      {
+        modifiedOnly: false,
+        flush(push) {
+          if (yoResolveContents) {
+            yoResolveFile ??= loadFile(yoResolveFilePath) as unknown as ConflicterFileInternal;
+            setFileState(yoResolveFile, 'modified');
+            const oldContents = yoResolveFile.contents?.toString() ?? '';
+            yoResolveFile.contents = Buffer.from(oldContents + yoResolveContents);
+            push(yoResolveFile);
+          } else if (yoResolveFile) {
+            push(yoResolveFile);
+          }
+        },
       },
-    );
+    ) as unknown as FileTransform<CommitFile>;
   }
 }
 
 export const createConflicterTransform = (
   adapter: InputOutputAdapter,
   { yoResolveFileName, ...conflicterOptions }: ConflicterOptions & ConflicterTransformOptions = {},
-): FileTransform<MemFsEditorFile> => new Conflicter(adapter, conflicterOptions).createTransform({ yoResolveFileName });
+): FileTransform<CommitFile> => new Conflicter(adapter, conflicterOptions).createTransform({ yoResolveFileName });

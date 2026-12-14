@@ -4,9 +4,8 @@ import { Minimatch } from 'minimatch';
 import slash from 'slash';
 import { transformFileField } from '@yeoman/transform';
 import { type FileTransform } from 'mem-fs';
-import { type MemFsEditorFile } from 'mem-fs-editor';
-import { isFilePending } from 'mem-fs-editor/state';
 import { type ConflicterFile, type ConflicterStatus } from './conflicter.ts';
+import { type CommitFile, isFilePending } from './state.ts';
 
 const eachFolder = function* (folder: string) {
   let last;
@@ -41,7 +40,7 @@ export class YoResolve {
     return undefined;
   }
 
-  createTransform(): FileTransform<MemFsEditorFile> {
+  createTransform(): FileTransform<CommitFile> {
     return transformFileField<'conflicter', ConflicterFile>(
       'conflicter',
       async (status: ConflicterStatus | undefined, file: ConflicterFile) => status ?? this.getStatusForFile(file.path),
@@ -88,5 +87,5 @@ export class YoResolve {
   }
 }
 
-export const createYoResolveTransform = (...arguments_: ConstructorParameters<typeof YoResolve>): FileTransform<MemFsEditorFile> =>
+export const createYoResolveTransform = (...arguments_: ConstructorParameters<typeof YoResolve>): FileTransform<CommitFile> =>
   new YoResolve(...arguments_).createTransform();
