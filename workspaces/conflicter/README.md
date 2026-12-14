@@ -78,6 +78,8 @@ const conflicter = new Conflicter(adapter, { record: { contents: true } });
 const transform = createParallelFileTransform('formatter', format, { ...conflicter.getTransformOptions(), filter });
 ```
 
+With it, the conflicter records its own pass, named `conflicter`, on the `.yo-resolve` file it appends the ignored files to, its one change to the contents of a file.
+
 A transform run again on a file adds another pass, after the ones before it. The contents are compared as buffers, and the contents before are the buffer the file had: a function changes the contents by giving the file a new buffer, not by writing into the one it has, which would change the contents recorded before it too.
 
 ## License

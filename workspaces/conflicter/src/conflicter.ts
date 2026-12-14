@@ -18,7 +18,7 @@ import {
 } from 'diff';
 import { type FileTransform, loadFile } from 'mem-fs';
 import { binaryDiff } from './binary-diff.ts';
-import { type FileTransformOptions, type FileTransformRecord, createParallelFileTransform } from './file-transform.ts';
+import { type FileTransformOptions, type FileTransformRecord, createParallelFileTransform, recordFileState } from './file-transform.ts';
 import { type CommitFile, clearFileState, isFilePending, setFileState } from './state.ts';
 
 const statusToSkipFile = [
@@ -554,6 +554,7 @@ export class Conflicter {
 
   createTransform({ yoResolveFileName }: ConflicterTransformOptions = {}): FileTransform<CommitFile> {
     const yoResolveFilePath = path.resolve(this.cwd, yoResolveFileName ?? '.yo-resolve');
+    const { record } = this;
     let yoResolveFile: ConflicterFileInternal;
     let yoResolveContents = '';
 
@@ -609,8 +610,17 @@ export class Conflicter {
           if (yoResolveContents) {
             yoResolveFile ??= loadFile(yoResolveFilePath) as unknown as ConflicterFileInternal;
             setFileState(yoResolveFile, 'modified');
-            const oldContents = yoResolveFile.contents?.toString() ?? '';
-            yoResolveFile.contents = Buffer.from(oldContents + yoResolveContents);
+            const before = yoResolveFile.contents;
+            yoResolveFile.contents = Buffer.from((before?.toString() ?? '') + yoResolveContents);
+            if (record) {
+              // The ignored files appended to it, the one change of the conflicter to the contents of a file.
+              recordFileState(yoResolveFile, {
+                name: 'conflicter',
+                changed: true,
+                ...(typeof record === 'object' && record.contents && { contents: before }),
+              });
+            }
+
             push(yoResolveFile);
           } else if (yoResolveFile) {
             push(yoResolveFile);

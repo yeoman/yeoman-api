@@ -50,7 +50,7 @@ export const getFileStatePass = (file: CommitFile, name: string): FileStatePass 
 };
 
 /** Add a pass at the end of the passes of a file, in a new array, for the one other code holds to stay as it read it. */
-const recordFileState = (file: CommitFile, pass: FileStatePass): void => {
+export const recordFileState = (file: CommitFile, pass: FileStatePass): void => {
   setConflicterState(file, { passes: [...getFileStatePasses(file), pass] });
 };
 
