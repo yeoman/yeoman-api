@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer';
-import { Readable } from 'node:stream';
+import { Readable, Writable } from 'node:stream';
+import { pipeline as streamPipeline } from 'node:stream/promises';
 import { setTimeout } from 'node:timers/promises';
 import { describe, expect, it } from 'expect-node';
 import { passthrough, pipeline } from '@yeoman/transform';
@@ -71,7 +72,7 @@ describe('file transforms', () => {
         expect(new Set(forwarded)).toEqual(new Set(files));
       });
 
-      it('calls the function on the files of the filter', async () => {
+      it('calls the function on the modified files of the filter', async () => {
         const called: string[] = [];
 
         await run(
@@ -82,10 +83,29 @@ describe('file transforms', () => {
             },
             { filter: passed => passed.path !== '/a' },
           ),
-          [file('a'), file('b', 'b', 'deleted')],
+          [file('a'), file('b'), file('c', 'c', 'deleted')],
         );
 
         expect(called).toEqual(['/b']);
+      });
+
+      it('calls the function on every file of the filter with modifiedOnly false', async () => {
+        const called: string[] = [];
+        const unmodified = file('c');
+        delete unmodified.state;
+
+        await run(
+          create(
+            'test',
+            passed => {
+              called.push(passed.path);
+            },
+            { modifiedOnly: false, filter: passed => passed.path !== '/a' },
+          ),
+          [file('a'), file('b', 'b', 'deleted'), unmodified],
+        );
+
+        expect(new Set(called)).toEqual(new Set(['/b', '/c']));
       });
 
       it('records nothing by default', async () => {
@@ -217,6 +237,26 @@ describe('file transforms', () => {
 
     expect(getFileStateRecord(recorded, 'formatter')).toEqual({ changed: true, contents: before });
     expect(getFileStateRecord(unrecorded, 'formatter')).toBeUndefined();
+  });
+
+  it('gives Node streams, piped without a cast', async () => {
+    const forwarded: CommitFile[] = [];
+    const collect = new Writable({
+      objectMode: true,
+      write(chunk: CommitFile, _encoding, callback) {
+        forwarded.push(chunk);
+        callback();
+      },
+    });
+
+    await streamPipeline(
+      Readable.from([file('a')]),
+      createParallelFileTransform('parallel', () => {}),
+      createFileTransform('serial', () => {}),
+      collect,
+    );
+
+    expect(forwarded.map(passed => passed.path)).toEqual(['/a']);
   });
 
   it('createFileTransform() calls the function on one file at a time, forwarding them in order', async () => {

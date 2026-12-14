@@ -596,7 +596,7 @@ export class Conflicter {
         return true;
       },
       {
-        filter: () => true,
+        modifiedOnly: false,
         flush(push) {
           if (yoResolveContents) {
             yoResolveFile ??= loadFile(yoResolveFilePath) as unknown as ConflicterFileInternal;

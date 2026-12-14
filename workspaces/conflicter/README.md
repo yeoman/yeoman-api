@@ -51,7 +51,7 @@ A transform of a commit is made from a function of a file, with a name, with the
 - `createParallelFileTransform(name, fn, options)` calls the function on the files concurrently, as p-transform does, and forwards them as their call ends, in no order;
 - `createFileTransform(name, fn, options)` calls it on one file at a time, in the order they come, for a function that can't run on several files at once, like a formatter keeping a state of its own.
 
-The function is called on the modified files, or on the files of `options.filter`; the others are forwarded as they are. A file is forwarded unless the function returns `false`, which holds it back: `options.flush(push)`, called once every file went through, can forward it then. The conflicter and the commit transforms of this package are made this way.
+The function is called on the modified files, those of `options.filter` among them when it is given; with `options.modifiedOnly: false` it is called on every file, or on every file of the filter, like the commit does. The others are forwarded as they are. Both functions give a Node `Duplex` stream, which also goes in `store.pipeline()`. A file is forwarded unless the function returns `false`, which holds it back: `options.flush(push)`, called once every file went through, can forward it then. The conflicter and the commit transforms of this package are made this way.
 
 With `options.record`, the transform records its pass in the conflicter state of each file it is called on, under its name: whether it changed the contents, and the contents the file had before it when it changed them and `record.contents` is set. A file it was not called on, out of the filter, has no record. At the next commit of the file, the record moves to its `conflicterHistory`:
 

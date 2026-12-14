@@ -1,5 +1,5 @@
 import type { Buffer } from 'node:buffer';
-import { Transform } from 'node:stream';
+import { type Duplex, Transform } from 'node:stream';
 import { type FileTransform } from 'mem-fs';
 import { transform } from 'p-transform';
 import { type CommitFile, getConflicterState, setConflicterState } from './state.ts';
@@ -22,7 +22,12 @@ export type FileStateRecord = {
 export type FileTransformRecord = boolean | { contents?: boolean };
 
 export type FileTransformOptions<F extends CommitFile = CommitFile> = {
-  /** The files the function is called on, the modified ones by default: the others are forwarded as they are. */
+  /**
+   * Call the function on the modified files only, true by default: false calls it on every file, like a commit, a
+   * deleted or an unmodified one. The other files are forwarded as they are.
+   */
+  modifiedOnly?: boolean;
+  /** The files the function is called on, among the modified ones, or among every file with `modifiedOnly: false`. */
   filter?: (file: F) => boolean;
   /** Called once every file went through, with `push` to forward files it held back or adds. */
   flush?: (push: (file: F) => void) => Promise<void> | void;
@@ -55,10 +60,10 @@ const createPass =
   <F extends CommitFile>(
     name: string,
     fileFunction: FileFunction<F>,
-    { filter = isFileModified, record = false }: FileTransformOptions<F>,
+    { modifiedOnly = true, filter, record = false }: FileTransformOptions<F>,
   ) =>
   async (file: F): Promise<F | undefined> => {
-    if (!filter(file)) {
+    if ((modifiedOnly && !isFileModified(file)) || (filter && !filter(file))) {
       return file;
     }
 
@@ -83,7 +88,7 @@ export const createFileTransform = <F extends CommitFile = CommitFile>(
   name: string,
   fileFunction: FileFunction<F>,
   options: FileTransformOptions<F> = {},
-): FileTransform<F> => {
+): Duplex & FileTransform<F> => {
   const pass = createPass(name, fileFunction, options);
   const { flush } = options;
   return new Transform({
@@ -111,7 +116,7 @@ export const createFileTransform = <F extends CommitFile = CommitFile>(
           },
         );
     },
-  }) as unknown as FileTransform<F>;
+  }) as unknown as Duplex & FileTransform<F>;
 };
 
 /**
@@ -122,7 +127,7 @@ export const createParallelFileTransform = <F extends CommitFile = CommitFile>(
   name: string,
   fileFunction: FileFunction<F>,
   options: FileTransformOptions<F> = {},
-): FileTransform<F> => {
+): Duplex & FileTransform<F> => {
   const pass = createPass(name, fileFunction, options);
   const { flush } = options;
   return transform<F>(
@@ -131,5 +136,5 @@ export const createParallelFileTransform = <F extends CommitFile = CommitFile>(
       async function () {
         await flush(file => this.push(file));
       },
-  ) as unknown as FileTransform<F>;
+  ) as unknown as Duplex & FileTransform<F>;
 };

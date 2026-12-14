@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import type { Duplex } from 'node:stream';
 import { type FileTransform } from 'mem-fs';
 import { createFileTransform } from './file-transform.ts';
 import { type CommitFile, clearFileState, isFilePending, markCommitted } from './state.ts';
@@ -70,5 +71,5 @@ export const commitFile = async (file: CommitFile, { write: writeToDisk = true }
  * The last transform of a commit: commits each file with `commitFile()`, one file at a time, in the order they come, as
  * the commit of mem-fs-editor does, and forwards it.
  */
-export const createCommitTransform = <F extends CommitFile = CommitFile>(options: CommitOptions = {}): FileTransform<F> =>
-  createFileTransform<F>('commit', async file => commitFile(file, options), { filter: () => true });
+export const createCommitTransform = <F extends CommitFile = CommitFile>(options: CommitOptions = {}): Duplex & FileTransform<F> =>
+  createFileTransform<F>('commit', async file => commitFile(file, options), { modifiedOnly: false });
