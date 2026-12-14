@@ -101,6 +101,14 @@ describe('Transform stream', () => {
       expect(yoResolveFile!.contents!.toString()).toBe('conflicterIgnoreFile skip\n');
     });
 
+    it('should forward the files that are not pending without checking them', () => {
+      for (const file of [unmodifiedFile, newDeletedFile]) {
+        expect(spyTransformPost).toHaveBeenCalledWith(file);
+        // The conflicter clears the status of the files it checks.
+        assert.equal(file.conflicter, 'force');
+      }
+    });
+
     it('should clear the state of skipped file', () => {
       assert.equal(conflicterSkippedFile.state, undefined);
       assert.equal(conflicterSkippedFile.isNew, undefined);

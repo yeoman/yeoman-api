@@ -19,7 +19,7 @@ import {
 import { type FileTransform, loadFile } from 'mem-fs';
 import { binaryDiff } from './binary-diff.ts';
 import { type FileTransformOptions, type FileTransformRecord, createParallelFileTransform } from './file-transform.ts';
-import { type CommitFile, clearFileState, setFileState } from './state.ts';
+import { type CommitFile, clearFileState, isFilePending, setFileState } from './state.ts';
 
 const statusToSkipFile = [
   'skip',
@@ -596,7 +596,9 @@ export class Conflicter {
         return true;
       },
       {
+        // Every file comes, the deleted ones and the .yo-resolve file included, but only the pending ones are checked.
         modifiedOnly: false,
+        filter: file => isFilePending(file) || file.path === yoResolveFilePath,
         flush(push) {
           if (yoResolveContents) {
             yoResolveFile ??= loadFile(yoResolveFilePath) as unknown as ConflicterFileInternal;
