@@ -70,12 +70,11 @@ getFileStateRecord(file, 'formatter'); // { changed: true, contents: <the conten
 file.conflicterHistory; // [{ state: 'modified', committed: true, records: { formatter: { changed: true, contents: … } } }], after it
 ```
 
-How the transforms of a commit record is the `record` option of the conflicter, for them to share it: `getFileTransformOptions(conflicterOptions)` gives it from the options, also for a commit without a conflicter, and `conflicter.getTransformOptions()` from a conflicter:
+The conflicter can give how the transforms of a commit record, from its `record` option, for them to share it:
 
 ```js
-import { getFileTransformOptions } from '@yeoman/conflicter';
-
-const transform = createParallelFileTransform('formatter', format, { ...getFileTransformOptions(conflicterOptions), filter });
+const conflicter = new Conflicter(adapter, { record: { contents: true } });
+const transform = createParallelFileTransform('formatter', format, { ...conflicter.getTransformOptions(), filter });
 ```
 
 A later pass of the same name replaces the record. The contents are compared as buffers, and the contents before are the buffer the file had: a function changes the contents by giving the file a new buffer, not by writing into the one it has, which would change the contents recorded before it too.

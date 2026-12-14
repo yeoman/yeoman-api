@@ -11,7 +11,7 @@ import {
   getFileStateRecord,
 } from '../src/file-transform.ts';
 import { TestAdapter } from '@yeoman/adapter/testing';
-import { Conflicter, getFileTransformOptions } from '../src/conflicter.ts';
+import { Conflicter } from '../src/conflicter.ts';
 import { type CommitFile, markCommitted } from '../src/state.ts';
 
 const file = (name: string, contents = name, state: CommitFile['state'] = 'modified'): CommitFile =>
@@ -217,11 +217,6 @@ describe('file transforms', () => {
 
     expect(getFileStateRecord(recorded, 'formatter')).toEqual({ changed: true, contents: before });
     expect(getFileStateRecord(unrecorded, 'formatter')).toBeUndefined();
-  });
-
-  it('takes how to record from the options of a conflicter, without the conflicter', () => {
-    expect(getFileTransformOptions({ record: { contents: true } })).toEqual({ record: { contents: true } });
-    expect(getFileTransformOptions()).toEqual({ record: false });
   });
 
   it('createFileTransform() calls the function on one file at a time, forwarding them in order', async () => {

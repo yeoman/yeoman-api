@@ -14,7 +14,6 @@ describe('exports', () => {
         'createYoResolveTransform',
         'forceFileTransform',
         'forceYoFiles',
-        'getFileTransformOptions',
         'setConflicterStatus',
       ]),
     );
