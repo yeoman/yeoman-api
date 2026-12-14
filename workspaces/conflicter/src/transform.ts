@@ -23,6 +23,7 @@ export type ConflicterTransformsOptions = ConflicterOptions & {
 /**
  * The files the transforms of `createConflicterTransforms` take: the pending files, and the `.yo-resolve` files,
  * where the conflicter writes the files to skip.
+ * @deprecated The transforms check only the pending files and forward the others untouched: pipe them every file.
  */
 export const createConflicterFilter =
   ({ yoResolveFileName = '.yo-resolve' }: Pick<ConflicterTransformsOptions, 'yoResolveFileName'> = {}) =>
@@ -32,8 +33,8 @@ export const createConflicterFilter =
 /**
  * The transforms of a commit through the conflicter, in their order: the status of the `.yo-resolve` files
  * (unless `skipYoResolve`), the yeoman files forced, and the conflicter.
- * Each checks only the pending files and forwards the others untouched; `createConflicterFilter` keeps those out of
- * the pipeline. Commit the files they forward.
+ * Pipe them every file: each checks only the pending files and forwards the others untouched. Commit the files they
+ * forward.
  */
 export const createConflicterTransforms = (
   adapter: InputOutputAdapter,
