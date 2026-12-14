@@ -360,7 +360,7 @@ describe('createEjsFormat', () => {
       createEjsEditor(editor, { compiledTemplates: true }).render(template('a.txt'), destination('compiled.txt'), data, {
         renderOptions,
       });
-      createEjsEditor(editor).render(template('a.txt'), destination('ejs.txt'), data, { renderOptions });
+      createEjsEditor(editor, { compiledTemplates: false }).render(template('a.txt'), destination('ejs.txt'), data, { renderOptions });
       await createEjsEditor(editor, { compiledTemplates: true }).renderAsync(template('a.txt'), destination('compiled-async.txt'), data, {
         renderOptions,
       });
@@ -375,9 +375,15 @@ describe('createEjsFormat', () => {
       expect(editor.read(destination('a.txt'))).toBe('2');
     });
 
-    it('ignores compiled files when disabled', () => {
+    it('renders the compiled file of a template by default', () => {
       writeTemplates({ 'a.txt': '<%= 1 + 1 %>', 'a.txt.cjs': compiledModule("return 'compiled';") });
       createEjsEditor(editor).render(template('a.txt'), destination('a.txt'), {});
+      expect(editor.read(destination('a.txt'))).toBe('compiled');
+    });
+
+    it('ignores compiled files when disabled', () => {
+      writeTemplates({ 'a.txt': '<%= 1 + 1 %>', 'a.txt.cjs': compiledModule("return 'compiled';") });
+      createEjsEditor(editor, { compiledTemplates: false }).render(template('a.txt'), destination('a.txt'), {});
       expect(editor.read(destination('a.txt'))).toBe('2');
     });
 
