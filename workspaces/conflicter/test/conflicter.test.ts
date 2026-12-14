@@ -380,6 +380,7 @@ describe('Conflicter', () => {
         Duplex.from([
           {
             path: path.join(__dirname, 'fixtures/conflicter/file-conflict.txt'),
+            state: 'modified',
             conflicter: 'diff' as ConflicterStatus,
             contents: Buffer.from(`initial
            content

@@ -32,7 +32,8 @@ export const createConflicterFilter =
 /**
  * The transforms of a commit through the conflicter, in their order: the status of the `.yo-resolve` files
  * (unless `skipYoResolve`), the yeoman files forced, and the conflicter.
- * Pipe them the files of `createConflicterFilter`, and commit the files they forward.
+ * Each checks only the pending files and forwards the others untouched; `createConflicterFilter` keeps those out of
+ * the pipeline. Commit the files they forward.
  */
 export const createConflicterTransforms = (
   adapter: InputOutputAdapter,

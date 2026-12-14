@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, exnode, expect, it } from 'expect-node';
 import { passthrough, pipeline } from '@yeoman/transform';
 import { TestAdapter } from '@yeoman/adapter/testing';
-import { type ConflicterFile, createConflicterTransform } from '../src/conflicter.ts';
+import { Conflicter, type ConflicterFile, createConflicterTransform } from '../src/conflicter.ts';
 import { forceFileTransform, forceYoFiles } from '../src/transform.ts';
 
 const fixturesFolder = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
@@ -101,6 +101,14 @@ describe('Transform stream', () => {
       expect(yoResolveFile!.contents!.toString()).toBe('conflicterIgnoreFile skip\n');
     });
 
+    it('should forward the files that are not pending without checking them', () => {
+      for (const file of [unmodifiedFile, newDeletedFile]) {
+        expect(spyTransformPost).toHaveBeenCalledWith(file);
+        // The conflicter clears the status of the files it checks.
+        assert.equal(file.conflicter, 'force');
+      }
+    });
+
     it('should clear the state of skipped file', () => {
       assert.equal(conflicterSkippedFile.state, undefined);
       assert.equal(conflicterSkippedFile.isNew, undefined);
@@ -122,6 +130,21 @@ describe('Transform stream', () => {
         }),
       );
     };
+
+    it('should forward the .yo-resolve file that is not pending once, without checking it', async () => {
+      const checkForCollision = exnode.spyOn(Conflicter.prototype, 'checkForCollision');
+      try {
+        const yoResolve: ConflicterFile = { path: path.join(cwd, '.yo-resolve'), contents: Buffer.from('existing skip\n') };
+
+        await run([yoResolve]);
+
+        expect(checkForCollision).not.toHaveBeenCalled();
+        assert.deepStrictEqual(forwarded, [yoResolve]);
+        assert.equal(yoResolve.state, undefined);
+      } finally {
+        checkForCollision.mockRestore();
+      }
+    });
 
     it('should forward the .yo-resolve file at the end', async () => {
       const yoResolve: ConflicterFile = { state: 'modified', path: path.join(cwd, '.yo-resolve'), conflicter: 'force', contents: null };

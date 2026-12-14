@@ -25,7 +25,7 @@ The transforms, in their order:
 - `.yo-rc.json`, `.yo-rc-global.json` and the `.yo-resolve` files forced;
 - the conflicter, which appends the ignored files to the `.yo-resolve` file of the `cwd`.
 
-The filter takes the pending files and the `.yo-resolve` files.
+The filter takes the pending files and the `.yo-resolve` files. It is optional: each transform checks only the pending files, and forwards any other file untouched, a status set on it included, to the commit, which clears its state.
 
 `createCommitTransform()`, imported from `@yeoman/conflicter/commit`, commits each file to the disk, one at a time and in the order they come, as the commit of mem-fs-editor does: a modified file is written, a deleted one that exists on disk is removed, and both are marked committed. Any other file, like one the conflicter skipped, has its state cleared. With `{ write: false }`, nothing is written nor removed, and the files are marked committed only, for a commit in memory. A deleted file is still looked up on the disk, as mem-fs-editor does: one that is not there, like in a generation in memory, has its state cleared without a commit.
 
