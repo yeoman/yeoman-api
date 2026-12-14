@@ -7,6 +7,7 @@ import { beforeEach, describe, exnode, expect, it } from 'expect-node';
 import { passthrough, pipeline } from '@yeoman/transform';
 import { TestAdapter } from '@yeoman/adapter/testing';
 import { Conflicter, type ConflicterFile, createConflicterTransform } from '../src/conflicter.ts';
+import { type FileTransformRecord, getFileStatePasses } from '../src/file-transform.ts';
 import { forceFileTransform, forceYoFiles } from '../src/transform.ts';
 
 const fixturesFolder = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
@@ -120,11 +121,11 @@ describe('Transform stream', () => {
     const cwd = path.join(fixturesFolder, 'missing-folder');
     let forwarded: ConflicterFile[];
 
-    const run = async (files: ConflicterFile[], yoResolveFileName?: string) => {
+    const run = async (files: ConflicterFile[], yoResolveFileName?: string, record?: FileTransformRecord) => {
       forwarded = [];
       await pipeline(
         Readable.from(files),
-        createConflicterTransform(new TestAdapter(), { cwd, yoResolveFileName }),
+        createConflicterTransform(new TestAdapter(), { cwd, yoResolveFileName, record }),
         passthrough((file: ConflicterFile) => {
           forwarded.push(file);
         }),
@@ -171,6 +172,35 @@ describe('Transform stream', () => {
       assert.deepStrictEqual(forwarded, [ignored, yoResolve]);
       assert.equal(yoResolve.contents?.toString(), `existing skip\n${path.join('sub', 'ignored')} skip\n`);
       assert.equal(ignored.state, undefined);
+    });
+
+    it('should record the pass of the conflicter on the .yo-resolve file it appends to', async () => {
+      const contents = Buffer.from('existing skip\n');
+      const yoResolve: ConflicterFile = { state: 'modified', path: path.join(cwd, '.yo-resolve'), conflicter: 'force', contents };
+      const ignored: ConflicterFile = { state: 'modified', path: path.join(cwd, 'ignored'), conflicter: 'ignore', contents: null };
+
+      await run([ignored, yoResolve], undefined, { contents: true });
+
+      assert.deepStrictEqual(getFileStatePasses(yoResolve), [{ name: 'conflicter', changed: true, contents }]);
+      assert.deepStrictEqual(getFileStatePasses(ignored), []);
+    });
+
+    it('should record the pass of the conflicter without the contents', async () => {
+      const yoResolve: ConflicterFile = { state: 'modified', path: path.join(cwd, '.yo-resolve'), conflicter: 'force', contents: null };
+      const ignored: ConflicterFile = { state: 'modified', path: path.join(cwd, 'ignored'), conflicter: 'ignore', contents: null };
+
+      await run([ignored, yoResolve], undefined, true);
+
+      assert.deepStrictEqual(getFileStatePasses(yoResolve), [{ name: 'conflicter', changed: true }]);
+    });
+
+    it('should not record a pass without record', async () => {
+      const yoResolve: ConflicterFile = { state: 'modified', path: path.join(cwd, '.yo-resolve'), conflicter: 'force', contents: null };
+      const ignored: ConflicterFile = { state: 'modified', path: path.join(cwd, 'ignored'), conflicter: 'ignore', contents: null };
+
+      await run([ignored, yoResolve]);
+
+      assert.deepStrictEqual(getFileStatePasses(yoResolve), []);
     });
 
     it('should use the custom name of the .yo-resolve file', async () => {
