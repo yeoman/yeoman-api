@@ -12,7 +12,8 @@ Intended for internal yeoman generator/environment stack use.
 Commit the pending files of a mem-fs store through the conflicter:
 
 ```js
-import { createCommitTransform, createConflicterFilter, createConflicterTransforms } from '@yeoman/conflicter';
+import { createConflicterFilter, createConflicterTransforms } from '@yeoman/conflicter';
+import { createCommitTransform } from '@yeoman/conflicter/commit';
 
 const options = { cwd, force, skipYoResolve, yoResolveFileName: '.yo-resolve' };
 await store.pipeline({ filter: createConflicterFilter(options) }, ...createConflicterTransforms(adapter, options), createCommitTransform());
@@ -26,33 +27,24 @@ The transforms, in their order:
 
 The filter takes the pending files and the `.yo-resolve` files.
 
-`createCommitTransform()` commits each file to the disk, as the commit of mem-fs-editor does: a modified file is written, a deleted one that exists on disk is removed, and both are marked committed. Any other file, like one the conflicter skipped, has its state cleared.
+`createCommitTransform()`, imported from `@yeoman/conflicter/commit`, commits each file to the disk, as the commit of mem-fs-editor does: a modified file is written, a deleted one that exists on disk is removed, and both are marked committed. Any other file, like one the conflicter skipped, has its state cleared.
 
 ## File state
 
-The state of a file of the store is read and written with `setFileState()`, `isFilePending()`, `clearFileState()`, `markCommitted()` and `resetFile()`, on the fields mem-fs and mem-fs-editor use (`state`, `stateCleared`, `committed`, `isNew`).
+The conflicter and the commit read and write the state of a file of the store on the fields mem-fs and mem-fs-editor use (`state`, `stateCleared`, `committed`, `isNew`), so the files stay compatible with an editor sharing the store.
 
-A tool sharing the store can keep, under a key of its own, what is valid until the next commit of a file only:
-
-```js
-import { getConflicterState, setConflicterState } from '@yeoman/conflicter';
-
-setConflicterState(file, { myTool: { reason: 'generated' } });
-getConflicterState(file)?.myTool;
-```
-
-When the file is committed, or cleared without a commit, its `conflicterState` is moved with its state to its `conflicterHistory`, which keeps the last 2 clears, the oldest first:
+What a file transform records of a file, in its `conflicterState`, is valid until its next commit. When the file is committed, or cleared without a commit, the `conflicterState` is moved with its state to its `conflicterHistory`, which keeps the last 2 clears, the oldest first:
 
 ```js
 file.conflicterHistory;
-// [{ myTool: { reason: 'generated' }, state: 'modified', committed: true }]
+// [{ formatter: { contents: … }, state: 'modified', committed: true }]
 ```
 
 A `conflicterState` is dropped when a commit which doesn't know it, like `commit()` of mem-fs-editor, cleared the file since it was set.
 
 ## File transforms
 
-A transform of a commit is made from a function of a file, with a name:
+A transform of a commit is made from a function of a file, with a name, with these functions of `@yeoman/conflicter/commit`:
 
 - `createParallelFileTransform(name, fn, options)` calls the function on the files concurrently, as p-transform does, and forwards them as their call ends, in no order;
 - `createFileTransform(name, fn, options)` calls it on one file at a time, in the order they come, for a function that can't run on several files at once, like a formatter keeping a state of its own.
@@ -62,7 +54,7 @@ The function is called on the modified files, or on the files of `options.filter
 With `options.record`, the transform records its pass in the conflicter state of each file whose contents it changes, under its name, with the contents the file had before it when `record.contents` is set. At the next commit of the file, the record moves to its `conflicterHistory`:
 
 ```js
-import { createParallelFileTransform, getFileStateRecord } from '@yeoman/conflicter';
+import { createParallelFileTransform, getFileStateRecord } from '@yeoman/conflicter/commit';
 
 const transform = createParallelFileTransform(
   'formatter',
@@ -83,7 +75,7 @@ const conflicter = new Conflicter(adapter, { record: { contents: true } });
 const transform = createParallelFileTransform('formatter', format, { ...conflicter.getTransformOptions(), filter });
 ```
 
-A pass whose contents are equal to the ones the file had is not recorded, and a later pass of the same name replaces the record. `recordFileState(file, name, contents)` records a pass from any transform.
+A pass whose contents are equal to the ones the file had is not recorded, and a later pass of the same name replaces the record.
 
 ## License
 

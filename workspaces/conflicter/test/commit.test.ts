@@ -5,7 +5,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'expect-node';
 import { passthrough, pipeline } from '@yeoman/transform';
-import { commitFile, createCommitTransform } from '../src/commit.ts';
+import { commitFile, createCommitTransform } from '../src/commit-file.ts';
 import { type CommitFile, setConflicterState } from '../src/state.ts';
 
 /** Windows keeps only the read-only bit of a mode: a file is `0o666` or `0o444` there. */
