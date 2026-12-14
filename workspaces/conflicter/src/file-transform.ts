@@ -13,6 +13,12 @@ export type FileStateRecord = {
   contents?: Buffer | null;
 };
 
+/**
+ * Whether a file transform records its pass in the file state: `true` without the contents, `{ contents: true }` with
+ * the contents the file had before it.
+ */
+export type FileTransformRecord = boolean | { contents?: boolean };
+
 export type FileTransformOptions<F extends CommitFile = CommitFile> = {
   /** The files the function is called on, the modified ones by default: the others are forwarded as they are. */
   filter?: (file: F) => boolean;
@@ -22,7 +28,7 @@ export type FileTransformOptions<F extends CommitFile = CommitFile> = {
    * Record the pass in the conflicter state of each file whose contents it changes, under the name of the transform,
    * with the contents the file had before it when `contents` is set. Off by default.
    */
-  record?: boolean | { contents?: boolean };
+  record?: FileTransformRecord;
 };
 
 /** Called on a file of the filter: it is forwarded, unless the function returns `false`, which holds it back. */

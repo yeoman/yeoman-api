@@ -76,6 +76,13 @@ getFileStateRecord(file, 'formatter'); // { contents: <the contents before the f
 file.conflicterHistory; // [{ formatter: { contents: … }, state: 'modified', committed: true }], after it
 ```
 
+The conflicter can give how the transforms of a commit record, from its `record` option, for them to share it:
+
+```js
+const conflicter = new Conflicter(adapter, { record: { contents: true } });
+const transform = createParallelFileTransform('formatter', format, { ...conflicter.getTransformOptions(), filter });
+```
+
 A pass whose contents are equal to the ones the file had is not recorded, and a later pass of the same name replaces the record. `recordFileState(file, name, contents)` records a pass from any transform.
 
 ## License

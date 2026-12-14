@@ -18,7 +18,7 @@ import {
 } from 'diff';
 import { type FileTransform, loadFile } from 'mem-fs';
 import { binaryDiff } from './binary-diff.ts';
-import { createParallelFileTransform } from './file-transform.ts';
+import { type FileTransformOptions, type FileTransformRecord, createParallelFileTransform } from './file-transform.ts';
 import { type CommitFile, clearFileState, setFileState } from './state.ts';
 
 const statusToSkipFile = [
@@ -95,6 +95,11 @@ export type ConflicterOptions = {
   diffOptions?: DiffWordsOptionsNonabortable | DiffLinesOptionsNonabortable;
   /** Customize file actions */
   customizeActions?: CustomizeActions;
+  /**
+   * How the file transforms of the commit record their pass in the file state, given to them by `getTransformOptions()`.
+   * Off by default.
+   */
+  record?: FileTransformRecord;
 };
 
 type ConflicterTransformOptions = { yoResolveFileName?: string };
@@ -123,6 +128,7 @@ export class Conflicter {
   cwd: string;
   diffOptions?: DiffWordsOptionsNonabortable | DiffLinesOptionsNonabortable;
   customizeActions: CustomizeActions;
+  record: FileTransformRecord;
 
   constructor(adapter: InputOutputAdapter, options?: ConflicterOptions) {
     this.adapter = adapter;
@@ -134,11 +140,20 @@ export class Conflicter {
     this.cwd = path.resolve(options?.cwd ?? process.cwd());
     this.diffOptions = options?.diffOptions;
     this.customizeActions = options?.customizeActions ?? (actions => actions);
+    this.record = options?.record ?? false;
 
     if (this.bail) {
       // Bail conflicts with force option, if bail set force to false.
       this.force = false;
     }
+  }
+
+  /**
+   * The options of this conflicter shared by the file transforms of a commit, to give to `createParallelFileTransform()`
+   * or `createFileTransform()`: how they record their pass.
+   */
+  getTransformOptions(): Pick<FileTransformOptions, 'record'> {
+    return { record: this.record };
   }
 
   private log(file: ConflicterFileInternal, adapter: InputOutputAdapter = this.adapter) {

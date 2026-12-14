@@ -10,6 +10,8 @@ import {
   createParallelFileTransform,
   getFileStateRecord,
 } from '../src/file-transform.ts';
+import { TestAdapter } from '@yeoman/adapter/testing';
+import { Conflicter } from '../src/conflicter.ts';
 import { type CommitFile, markCommitted } from '../src/state.ts';
 
 const file = (name: string, contents = name, state: CommitFile['state'] = 'modified'): CommitFile =>
@@ -186,6 +188,24 @@ describe('file transforms', () => {
       });
     });
   }
+
+  it('takes how to record from the options of a conflicter', async () => {
+    const changeContents = (changed: CommitFile) => {
+      changed.contents = Buffer.from('changed');
+    };
+    const original = file('a', 'original');
+    const before = original.contents;
+    const conflicter = new Conflicter(new TestAdapter(), { record: { contents: true } });
+
+    const [recorded] = await run(createParallelFileTransform('formatter', changeContents, conflicter.getTransformOptions()), [original]);
+    const [unrecorded] = await run(
+      createFileTransform('formatter', changeContents, new Conflicter(new TestAdapter()).getTransformOptions()),
+      [file('b')],
+    );
+
+    expect(getFileStateRecord(recorded, 'formatter')).toEqual({ contents: before });
+    expect(getFileStateRecord(unrecorded, 'formatter')).toBeUndefined();
+  });
 
   it('createFileTransform() calls the function on one file at a time, forwarding them in order', async () => {
     const { calls, fileFunction } = slowFunction();
