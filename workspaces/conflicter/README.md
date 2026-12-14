@@ -27,7 +27,7 @@ The transforms, in their order:
 
 The filter takes the pending files and the `.yo-resolve` files.
 
-`createCommitTransform()`, imported from `@yeoman/conflicter/commit`, commits each file to the disk, as the commit of mem-fs-editor does: a modified file is written, a deleted one that exists on disk is removed, and both are marked committed. Any other file, like one the conflicter skipped, has its state cleared. With `{ write: false }`, nothing is written nor removed, and the files are marked committed only, for a commit in memory.
+`createCommitTransform()`, imported from `@yeoman/conflicter/commit`, commits each file to the disk, one at a time and in the order they come, as the commit of mem-fs-editor does: a modified file is written, a deleted one that exists on disk is removed, and both are marked committed. Any other file, like one the conflicter skipped, has its state cleared. With `{ write: false }`, nothing is written nor removed, and the files are marked committed only, for a commit in memory.
 
 ## File state
 

@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { type FileTransform } from 'mem-fs';
-import { createParallelFileTransform } from './file-transform.ts';
+import { createFileTransform } from './file-transform.ts';
 import { type CommitFile, clearFileState, isFilePending, markCommitted } from './state.ts';
 
 const isMissing = (error: unknown): boolean =>
@@ -67,7 +67,8 @@ export const commitFile = async (file: CommitFile, { write: writeToDisk = true }
 };
 
 /**
- * The last transform of a commit: commits each file with `commitFile()`, and forwards it.
+ * The last transform of a commit: commits each file with `commitFile()`, one file at a time, in the order they come, as
+ * the commit of mem-fs-editor does, and forwards it.
  */
 export const createCommitTransform = <F extends CommitFile = CommitFile>(options: CommitOptions = {}): FileTransform<F> =>
-  createParallelFileTransform<F>('commit', async file => commitFile(file, options), { filter: () => true });
+  createFileTransform<F>('commit', async file => commitFile(file, options), { filter: () => true });

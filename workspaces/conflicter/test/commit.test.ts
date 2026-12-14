@@ -148,8 +148,8 @@ describe('commit', () => {
       expect(file.committed).toBe(true);
     });
 
-    it('commits each file and forwards it', async () => {
-      const files = [modifiedFile('a.txt', 'a'), modifiedFile('b.txt', 'b')];
+    it('commits each file, one at a time, and forwards them in order', async () => {
+      const files = [modifiedFile('a.txt', 'a'), modifiedFile('b.txt', 'b'), modifiedFile('c.txt', 'c')];
       const forwarded: CommitFile[] = [];
 
       // The transforms are streams, typed as the functions mem-fs also takes.
@@ -161,11 +161,11 @@ describe('commit', () => {
         }),
       ] as any[]);
 
-      // The files are committed concurrently, in no order.
-      expect(new Set(forwarded)).toEqual(new Set(files));
-      expect(forwarded).toHaveLength(2);
-      expect(fs.readFileSync(path.join(root, 'a.txt'), 'utf8')).toBe('a');
-      expect(fs.readFileSync(path.join(root, 'b.txt'), 'utf8')).toBe('b');
+      expect(forwarded).toEqual(files);
+      for (const name of ['a', 'b', 'c']) {
+        expect(fs.readFileSync(path.join(root, `${name}.txt`), 'utf8')).toBe(name);
+      }
+
       expect(files.every(file => file.committed)).toBe(true);
     });
 
