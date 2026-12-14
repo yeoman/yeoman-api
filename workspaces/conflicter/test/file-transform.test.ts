@@ -9,8 +9,8 @@ import {
   type FileTransformOptions,
   createFileTransform,
   createParallelFileTransform,
+  getFileStatePass,
   getFileStatePasses,
-  getFileStateRecord,
 } from '../src/file-transform.ts';
 import { TestAdapter } from '@yeoman/adapter/testing';
 import { Conflicter } from '../src/conflicter.ts';
@@ -132,8 +132,8 @@ describe('file transforms', () => {
           [file('a'), file('b')],
         );
 
-        expect(getFileStateRecord(changed, 'prettier')).toEqual({ name: 'prettier', changed: true });
-        expect(getFileStateRecord(unchanged, 'prettier')).toEqual({ name: 'prettier', changed: false });
+        expect(getFileStatePass(changed, 'prettier')).toEqual({ name: 'prettier', changed: true });
+        expect(getFileStatePass(unchanged, 'prettier')).toEqual({ name: 'prettier', changed: false });
       });
 
       it('records the contents the file had before the pass', async () => {
@@ -151,10 +151,10 @@ describe('file transforms', () => {
           [original],
         );
 
-        expect(getFileStateRecord(passed, 'eslint')).toEqual({ name: 'eslint', changed: true, contents: before });
+        expect(getFileStatePass(passed, 'eslint')).toEqual({ name: 'eslint', changed: true, contents: before });
         markCommitted(passed);
         expect(passed.conflicterHistory).toEqual([
-          { passes: [{ name: 'eslint', changed: true, contents: before }], state: 'modified', committed: true },
+          { passes: [{ name: 'eslint', changed: true, contents: before }], state: 'modified', committed: true, contents: passed.contents },
         ]);
       });
 
@@ -164,8 +164,8 @@ describe('file transforms', () => {
           [file('a'), file('b', 'b', 'deleted')],
         );
 
-        expect(getFileStateRecord(unchanged, 'eslint')).toEqual({ name: 'eslint', changed: false });
-        expect(getFileStateRecord(filtered, 'eslint')).toBeUndefined();
+        expect(getFileStatePass(unchanged, 'eslint')).toEqual({ name: 'eslint', changed: false });
+        expect(getFileStatePass(filtered, 'eslint')).toBeUndefined();
       });
 
       it('holds back a file the function returns false for, forwarded by the flush', async () => {
@@ -236,8 +236,8 @@ describe('file transforms', () => {
       [file('b')],
     );
 
-    expect(getFileStateRecord(recorded, 'formatter')).toEqual({ name: 'formatter', changed: true, contents: before });
-    expect(getFileStateRecord(unrecorded, 'formatter')).toBeUndefined();
+    expect(getFileStatePass(recorded, 'formatter')).toEqual({ name: 'formatter', changed: true, contents: before });
+    expect(getFileStatePass(unrecorded, 'formatter')).toBeUndefined();
   });
 
   it('gives Node streams, piped without a cast', async () => {
@@ -278,7 +278,7 @@ describe('file transforms', () => {
       { name: 'second', changed: false },
       { name: 'first', changed: true, contents: Buffer.from('a1') },
     ]);
-    expect(getFileStateRecord(original, 'first')).toEqual({ name: 'first', changed: true, contents: Buffer.from('a1') });
+    expect(getFileStatePass(original, 'first')).toEqual({ name: 'first', changed: true, contents: Buffer.from('a1') });
     expect(getFileStatePasses(file('b'))).toEqual([]);
   });
 

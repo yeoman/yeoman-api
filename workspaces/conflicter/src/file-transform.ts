@@ -38,7 +38,7 @@ export type FileFunction<F extends CommitFile = CommitFile> = (file: F) => Promi
 export const getFileStatePasses = (file: CommitFile): readonly FileStatePass[] => getConflicterState(file)?.passes ?? [];
 
 /** The last pass of a file transform on a file since its last commit. */
-export const getFileStateRecord = (file: CommitFile, name: string): FileStatePass | undefined => {
+export const getFileStatePass = (file: CommitFile, name: string): FileStatePass | undefined => {
   const passes = getFileStatePasses(file);
   for (let index = passes.length - 1; index >= 0; index--) {
     if (passes[index].name === name) {

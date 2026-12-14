@@ -21,7 +21,7 @@ describe('exports', () => {
 
   it('gives the transforms of a commit at /commit', () => {
     expect(new Set(Object.keys(commit))).toEqual(
-      new Set(['createCommitTransform', 'createFileTransform', 'createParallelFileTransform', 'getFileStatePasses', 'getFileStateRecord']),
+      new Set(['createCommitTransform', 'createFileTransform', 'createParallelFileTransform', 'getFileStatePasses', 'getFileStatePass']),
     );
   });
 });

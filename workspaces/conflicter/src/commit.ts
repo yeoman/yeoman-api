@@ -8,6 +8,6 @@ export {
   createFileTransform,
   createParallelFileTransform,
   getFileStatePasses,
-  getFileStateRecord,
+  getFileStatePass,
 } from './file-transform.ts';
 export type { FileStatePass } from './state.ts';

@@ -23,8 +23,16 @@ export type ConflicterState = {
   passes?: FileStatePass[];
 };
 
-/** A file at one of its clears: its state, whether the clear was a commit, and the passes on it before. */
-export type ConflicterHistoryEntry = { state?: FileState; committed: boolean; passes?: FileStatePass[] };
+/**
+ * A file at one of its clears: its state, whether the clear was a commit, the passes on it before, and the contents it
+ * had at the clear when a pass recorded contents, so the output of its last pass is kept with them.
+ */
+export type ConflicterHistoryEntry = {
+  state?: FileState;
+  committed: boolean;
+  passes?: FileStatePass[];
+  contents?: Buffer | null;
+};
 
 export interface StatefulFile {
   path: string;
@@ -119,14 +127,16 @@ export const setConflicterState = (file: StatefulFile, states: ConflicterState):
 
 const clearConflicterState = (file: StatefulFile, committed: boolean): void => {
   const { state } = file;
-  const conflicterState = getConflicterState(file);
-  if (state != null || conflicterState != null) {
-    // A new array, for the history other code holds to stay as it read it.
+  const passes = getConflicterState(file)?.passes;
+  // A file without state had nothing to commit: its clear is not kept, for the history to keep the ones that were.
+  if (state != null) {
     const entry: ConflicterHistoryEntry = {
-      ...(state != null && { state }),
+      state,
       committed,
-      ...(conflicterState?.passes != null && { passes: conflicterState.passes }),
+      ...(passes != null && { passes }),
+      ...(passes?.some(pass => 'contents' in pass) && { contents: (file as Partial<CommitFile>).contents }),
     };
+    // A new array, for the history other code holds to stay as it read it.
     file.conflicterHistory = [...(file.conflicterHistory ?? []), entry].slice(-CONFLICTER_HISTORY_LIMIT);
   }
 
@@ -141,7 +151,8 @@ const clearConflicterState = (file: StatefulFile, committed: boolean): void => {
 
 /**
  * Clear the pending state of a file without a commit, like a conflict resolver skipping it: moves `state` to
- * `stateCleared`, and its conflicter state with its state to the end of `conflicterHistory`.
+ * `stateCleared`, and its passes with its state to the end of `conflicterHistory`. A file without state keeps no
+ * entry: its passes are dropped.
  */
 export const clearFileState = (file: StatefulFile): void => {
   clearConflicterState(file, false);

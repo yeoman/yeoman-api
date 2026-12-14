@@ -27,17 +27,17 @@ The transforms, in their order:
 
 The filter takes the pending files and the `.yo-resolve` files.
 
-`createCommitTransform()`, imported from `@yeoman/conflicter/commit`, commits each file to the disk, one at a time and in the order they come, as the commit of mem-fs-editor does: a modified file is written, a deleted one that exists on disk is removed, and both are marked committed. Any other file, like one the conflicter skipped, has its state cleared. With `{ write: false }`, nothing is written nor removed, and the files are marked committed only, for a commit in memory.
+`createCommitTransform()`, imported from `@yeoman/conflicter/commit`, commits each file to the disk, one at a time and in the order they come, as the commit of mem-fs-editor does: a modified file is written, a deleted one that exists on disk is removed, and both are marked committed. Any other file, like one the conflicter skipped, has its state cleared. With `{ write: false }`, nothing is written nor removed, and the files are marked committed only, for a commit in memory. A deleted file is still looked up on the disk, as mem-fs-editor does: one that is not there, like in a generation in memory, has its state cleared without a commit.
 
 ## File state
 
 The conflicter and the commit read and write the state of a file of the store on the fields mem-fs and mem-fs-editor use (`state`, `stateCleared`, `committed`, `isNew`), so the files stay compatible with an editor sharing the store.
 
-The passes the file transforms record on a file, in its `conflicterState`, are kept until its next commit, in the order they ran. When the file is committed, or cleared without a commit, they are moved with its state to its `conflicterHistory`, which keeps the last 2 clears, the oldest first:
+The passes the file transforms record on a file, in its `conflicterState`, are kept until its next commit, in the order they ran. When the file is committed, or cleared without a commit, they are moved with its state to its `conflicterHistory`, which keeps the last 2 clears, the oldest first; when a pass recorded contents, the entry keeps the contents the file had at the clear too, the output of its last pass. A file without state keeps no entry, and its passes are dropped:
 
 ```js
 file.conflicterHistory;
-// [{ state: 'modified', committed: true, passes: [{ name: 'formatter', changed: true, contents: … }] }]
+// [{ state: 'modified', committed: true, passes: [{ name: 'formatter', changed: true, contents: <before> }], contents: <after> }]
 ```
 
 A store lasts one generation, which commits a file a few times, and a reader needs its last clear: 2 keeps the one before it too, without holding the contents of every pass of a long run.
@@ -56,7 +56,7 @@ The function is called on the modified files, those of `options.filter` among th
 With `options.record`, the transform adds its pass at the end of the passes of each file it is called on: its name, whether it changed the contents, and the contents the file had before it when it changed them and `record.contents` is set. A file it was not called on, out of the filter, gets no pass. At the next commit of the file, the passes move to its `conflicterHistory`:
 
 ```js
-import { createParallelFileTransform, getFileStatePasses, getFileStateRecord } from '@yeoman/conflicter/commit';
+import { createParallelFileTransform, getFileStatePasses, getFileStatePass } from '@yeoman/conflicter/commit';
 
 const transform = createParallelFileTransform(
   'formatter',
@@ -67,7 +67,7 @@ const transform = createParallelFileTransform(
 );
 
 getFileStatePasses(file); // [{ name: 'formatter', changed: true, contents: <the contents before the formatter> }], until the next commit
-getFileStateRecord(file, 'formatter'); // the last pass of the formatter
+getFileStatePass(file, 'formatter'); // the last pass of the formatter
 file.conflicterHistory; // [{ state: 'modified', committed: true, passes: [{ name: 'formatter', … }] }], after it
 ```
 

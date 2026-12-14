@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import path from 'node:path';
 import { create } from 'mem-fs';
 import { beforeEach, describe, expect, it } from 'expect-node';
@@ -166,12 +167,28 @@ describe('state', () => {
       ]);
     });
 
-    it('moves the conflicter state of a file without state', () => {
+    it('keeps no entry for a file without state, dropping its passes', () => {
       setConflicterState(file, passes('pending'));
       clearFileState(file);
 
-      expect(file.conflicterHistory).toEqual([{ ...passes('pending'), committed: false }]);
+      expect(file.conflicterHistory).toBeUndefined();
+      expect(file.conflicterState).toBeUndefined();
       expect(file.stateCleared).toBeUndefined();
+    });
+
+    it('keeps the contents of the file at the clear when a pass recorded contents', () => {
+      const contents = Buffer.from('formatted');
+      const withContents = { ...file, contents } as StatefulFile;
+      setFileState(withContents, 'modified');
+      setConflicterState(withContents, { passes: [{ name: 'formatter', changed: true, contents: Buffer.from('raw') }] });
+      markCommitted(withContents);
+
+      setFileState(file, 'modified');
+      setConflicterState(file, passes('formatter'));
+      markCommitted(file);
+
+      expect(withContents.conflicterHistory?.[0].contents).toBe(contents);
+      expect(file.conflicterHistory?.[0]).not.toHaveProperty('contents');
     });
 
     it('records nothing for a file without state nor conflicter state', () => {

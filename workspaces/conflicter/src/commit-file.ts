@@ -40,7 +40,11 @@ const write = async (file: CommitFile): Promise<void> => {
 };
 
 export type CommitOptions = {
-  /** Write to the disk, true by default: else the files are marked committed only, like in a commit in memory. */
+  /**
+   * Write to the disk, true by default: else the files are marked committed only, like in a commit in memory. A deleted
+   * file is still looked up on the disk, as mem-fs-editor does: one that is not there, like in a generation in memory,
+   * has its state cleared without a commit.
+   */
   write?: boolean;
 };
 
