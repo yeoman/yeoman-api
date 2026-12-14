@@ -8,6 +8,9 @@ import { passthrough, pipeline } from '@yeoman/transform';
 import { commitFile, createCommitTransform } from '../src/commit.ts';
 import { type CommitFile, setConflicterState } from '../src/state.ts';
 
+/** Windows keeps only the read-only bit of a mode: a file is `0o666` or `0o444` there. */
+const expectedMode = (mode: number): number => (process.platform === 'win32' ? 0o666 : mode);
+
 describe('commit', () => {
   let root: string;
 
@@ -50,7 +53,7 @@ describe('commit', () => {
 
       await commitFile(file);
 
-      expect(fs.statSync(file.path).mode & 0o777).toBe(0o700);
+      expect(fs.statSync(file.path).mode & 0o777).toBe(expectedMode(0o700));
     });
 
     it('applies the mode to a file that exists with another one', async () => {
@@ -61,7 +64,7 @@ describe('commit', () => {
       await commitFile(file);
 
       expect(fs.readFileSync(file.path, 'utf8')).toBe('content');
-      expect(fs.statSync(file.path).mode & 0o777).toBe(0o700);
+      expect(fs.statSync(file.path).mode & 0o777).toBe(expectedMode(0o700));
     });
 
     it('refuses a modified file without contents, leaving it pending', async () => {
