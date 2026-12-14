@@ -1,0 +1,207 @@
+import { Buffer } from 'node:buffer';
+import { Readable } from 'node:stream';
+import { setTimeout } from 'node:timers/promises';
+import { describe, expect, it } from 'expect-node';
+import { passthrough, pipeline } from '@yeoman/transform';
+import {
+  type FileFunction,
+  type FileTransformOptions,
+  createFileTransform,
+  createParallelFileTransform,
+  getFileStateRecord,
+} from '../src/file-transform.ts';
+import { type CommitFile, markCommitted } from '../src/state.ts';
+
+const file = (name: string, contents = name, state: CommitFile['state'] = 'modified'): CommitFile =>
+  ({ path: `/${name}`, contents: Buffer.from(contents), state }) as CommitFile;
+
+type Create = (name: string, fileFunction: FileFunction, options?: FileTransformOptions) => ReturnType<typeof createFileTransform>;
+
+/** Run the files through a transform, giving the files it forwards, in their order. */
+const run = async (transform: ReturnType<typeof createFileTransform>, files: CommitFile[]): Promise<CommitFile[]> => {
+  const forwarded: CommitFile[] = [];
+  // The transforms are streams, typed as the functions mem-fs also takes.
+  await pipeline([
+    Readable.from(files),
+    transform,
+    passthrough((forwardedFile: CommitFile) => {
+      forwarded.push(forwardedFile);
+    }),
+  ] as any[]);
+  return forwarded;
+};
+
+/** A function taking longer for the first files, counting the calls running at once. */
+const slowFunction = () => {
+  const calls = { running: 0, most: 0 };
+  const fileFunction = async (passed: CommitFile) => {
+    calls.running++;
+    calls.most = Math.max(calls.most, calls.running);
+    await setTimeout(passed.path === '/a' ? 30 : 1);
+    calls.running--;
+  };
+
+  return { calls, fileFunction };
+};
+
+const transforms: Array<[string, Create]> = [
+  ['createFileTransform()', createFileTransform],
+  ['createParallelFileTransform()', createParallelFileTransform],
+];
+
+describe('file transforms', () => {
+  for (const [title, create] of transforms) {
+    describe(title, () => {
+      it('calls the function on the modified files and forwards every file', async () => {
+        const unchanged = file('c');
+        delete unchanged.state;
+        const files = [file('a'), file('b', 'b', 'deleted'), unchanged];
+        const called: string[] = [];
+
+        const forwarded = await run(
+          create('test', passed => {
+            called.push(passed.path);
+          }),
+          files,
+        );
+
+        expect(called).toEqual(['/a']);
+        expect(new Set(forwarded)).toEqual(new Set(files));
+      });
+
+      it('calls the function on the files of the filter', async () => {
+        const called: string[] = [];
+
+        await run(
+          create(
+            'test',
+            passed => {
+              called.push(passed.path);
+            },
+            { filter: passed => passed.path !== '/a' },
+          ),
+          [file('a'), file('b', 'b', 'deleted')],
+        );
+
+        expect(called).toEqual(['/b']);
+      });
+
+      it('records nothing by default', async () => {
+        const [passed] = await run(
+          create('test', changed => {
+            changed.contents = Buffer.from('changed');
+          }),
+          [file('a')],
+        );
+
+        expect(passed.conflicterState).toBeUndefined();
+      });
+
+      it('records the pass under its name on a file whose contents it changes', async () => {
+        const [changed, unchanged] = await run(
+          create(
+            'prettier',
+            passed => {
+              passed.contents = passed.path === '/a' ? Buffer.from('changed') : Buffer.from(passed.contents!);
+            },
+            { record: true },
+          ),
+          [file('a'), file('b')],
+        );
+
+        expect(getFileStateRecord(changed, 'prettier')).toEqual({});
+        expect(getFileStateRecord(unchanged, 'prettier')).toBeUndefined();
+      });
+
+      it('records the contents the file had before the pass', async () => {
+        const original = file('a', 'original');
+        const before = original.contents;
+
+        const [passed] = await run(
+          create(
+            'eslint',
+            changed => {
+              changed.contents = Buffer.from('changed');
+            },
+            { record: { contents: true } },
+          ),
+          [original],
+        );
+
+        expect(getFileStateRecord(passed, 'eslint')).toEqual({ contents: before });
+        markCommitted(passed);
+        expect(passed.conflicterHistory).toEqual([{ eslint: { contents: before }, state: 'modified', committed: true }]);
+      });
+
+      it('holds back a file the function returns false for, forwarded by the flush', async () => {
+        const held: CommitFile[] = [];
+
+        const forwarded = await run(
+          create(
+            'test',
+            passed => {
+              if (passed.path === '/a') {
+                held.push(passed);
+                return false;
+              }
+
+              return true;
+            },
+            {
+              flush(push) {
+                for (const heldFile of held) {
+                  push(heldFile);
+                }
+              },
+            },
+          ),
+          [file('a'), file('b')],
+        );
+
+        expect(forwarded.map(passed => passed.path)).toEqual(['/b', '/a']);
+      });
+
+      it('fails with the error of the function', async () => {
+        await expect(
+          run(
+            create('test', () => {
+              throw new Error('function failed');
+            }),
+            [file('a')],
+          ),
+        ).rejects.toThrow('function failed');
+      });
+
+      it('fails with the error of the flush', async () => {
+        await expect(
+          run(
+            create('test', () => {}, {
+              flush() {
+                throw new Error('flush failed');
+              },
+            }),
+            [file('a')],
+          ),
+        ).rejects.toThrow('flush failed');
+      });
+    });
+  }
+
+  it('createFileTransform() calls the function on one file at a time, forwarding them in order', async () => {
+    const { calls, fileFunction } = slowFunction();
+
+    const forwarded = await run(createFileTransform('test', fileFunction), [file('a'), file('b'), file('c')]);
+
+    expect(calls.most).toBe(1);
+    expect(forwarded.map(passed => passed.path)).toEqual(['/a', '/b', '/c']);
+  });
+
+  it('createParallelFileTransform() calls the function on several files at once', async () => {
+    const { calls, fileFunction } = slowFunction();
+
+    const forwarded = await run(createParallelFileTransform('test', fileFunction), [file('a'), file('b'), file('c')]);
+
+    expect(calls.most).toBeGreaterThan(1);
+    expect(new Set(forwarded.map(passed => passed.path))).toEqual(new Set(['/a', '/b', '/c']));
+  });
+});

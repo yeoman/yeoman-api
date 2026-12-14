@@ -17,8 +17,8 @@ import {
   diffWords,
 } from 'diff';
 import { type FileTransform, loadFile } from 'mem-fs';
-import { transform } from 'p-transform';
 import { binaryDiff } from './binary-diff.ts';
+import { createParallelFileTransform } from './file-transform.ts';
 import { type CommitFile, clearFileState, setFileState } from './state.ts';
 
 const statusToSkipFile = [
@@ -542,7 +542,8 @@ export class Conflicter {
     let yoResolveFile: ConflicterFileInternal;
     let yoResolveContents = '';
 
-    return transform<ConflicterFileInternal>(
+    return createParallelFileTransform<ConflicterFileInternal>(
+      'conflicter',
       async (file: ConflicterFileInternal) => {
         const conflicterFile = await this.checkForCollision(file);
         const action = conflicterFile.conflicter;
@@ -574,23 +575,26 @@ export class Conflicter {
 
         if (file.path === yoResolveFilePath) {
           yoResolveFile = file;
-          return;
+          return false;
         }
 
-        return conflicterFile;
+        return true;
       },
-      function () {
-        if (yoResolveContents) {
-          yoResolveFile ??= loadFile(yoResolveFilePath) as unknown as ConflicterFileInternal;
-          setFileState(yoResolveFile, 'modified');
-          const oldContents = yoResolveFile.contents?.toString() ?? '';
-          yoResolveFile.contents = Buffer.from(oldContents + yoResolveContents);
-          this.push(yoResolveFile);
-        } else if (yoResolveFile) {
-          this.push(yoResolveFile);
-        }
+      {
+        filter: () => true,
+        flush(push) {
+          if (yoResolveContents) {
+            yoResolveFile ??= loadFile(yoResolveFilePath) as unknown as ConflicterFileInternal;
+            setFileState(yoResolveFile, 'modified');
+            const oldContents = yoResolveFile.contents?.toString() ?? '';
+            yoResolveFile.contents = Buffer.from(oldContents + yoResolveContents);
+            push(yoResolveFile);
+          } else if (yoResolveFile) {
+            push(yoResolveFile);
+          }
+        },
       },
-    );
+    ) as unknown as FileTransform<CommitFile>;
   }
 }
 

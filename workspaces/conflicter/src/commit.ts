@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { type FileTransform } from 'mem-fs';
-import { transform } from 'p-transform';
+import { createParallelFileTransform } from './file-transform.ts';
 import { type CommitFile, clearFileState, isFilePending, markCommitted } from './state.ts';
 
 const isMissing = (error: unknown): boolean =>
@@ -59,7 +59,4 @@ export const commitFile = async (file: CommitFile): Promise<void> => {
  * The last transform of a commit: commits each file to the disk with `commitFile()`, and forwards it.
  */
 export const createCommitTransform = <F extends CommitFile = CommitFile>(): FileTransform<F> =>
-  transform<F>(async file => {
-    await commitFile(file);
-    return file;
-  });
+  createParallelFileTransform<F>('commit', commitFile, { filter: () => true });

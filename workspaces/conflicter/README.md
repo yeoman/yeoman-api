@@ -50,6 +50,34 @@ file.conflicterHistory;
 
 A `conflicterState` is dropped when a commit which doesn't know it, like `commit()` of mem-fs-editor, cleared the file since it was set.
 
+## File transforms
+
+A transform of a commit is made from a function of a file, with a name:
+
+- `createParallelFileTransform(name, fn, options)` calls the function on the files concurrently, as p-transform does, and forwards them as their call ends, in no order;
+- `createFileTransform(name, fn, options)` calls it on one file at a time, in the order they come, for a function that can't run on several files at once, like a formatter keeping a state of its own.
+
+The function is called on the modified files, or on the files of `options.filter`; the others are forwarded as they are. A file is forwarded unless the function returns `false`, which holds it back: `options.flush(push)`, called once every file went through, can forward it then. The conflicter and the commit transforms of this package are made this way.
+
+With `options.record`, the transform records its pass in the conflicter state of each file whose contents it changes, under its name, with the contents the file had before it when `record.contents` is set. At the next commit of the file, the record moves to its `conflicterHistory`:
+
+```js
+import { createParallelFileTransform, getFileStateRecord } from '@yeoman/conflicter';
+
+const transform = createParallelFileTransform(
+  'formatter',
+  async file => {
+    file.contents = Buffer.from(await format(file.contents.toString()));
+  },
+  { record: { contents: true } },
+);
+
+getFileStateRecord(file, 'formatter'); // { contents: <the contents before the formatter> }, until the next commit
+file.conflicterHistory; // [{ formatter: { contents: … }, state: 'modified', committed: true }], after it
+```
+
+A pass whose contents are equal to the ones the file had is not recorded, and a later pass of the same name replaces the record. `recordFileState(file, name, contents)` records a pass from any transform.
+
 ## License
 
 MIT © [The Yeoman Team](http://yeoman.io)
