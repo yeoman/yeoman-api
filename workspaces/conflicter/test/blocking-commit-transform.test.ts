@@ -8,8 +8,10 @@ import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'expect-node';
 import { passthrough, pipeline } from '@yeoman/transform';
 import { TestAdapter } from '@yeoman/adapter/testing';
-import { createCommitTransform } from '../src/commit.ts';
+import { createCommitTransform, createFileTransform } from '../src/commit.ts';
 import { Conflicter, type ConflicterFile, type ConflicterOptions } from '../src/conflicter.ts';
+import { recordFileState } from '../src/file-transform.ts';
+import { createYoResolveTransform } from '../src/yo-resolve.ts';
 
 describe('Conflicter.createBlockingCommitTransform()', () => {
   let cwd: string;
@@ -155,6 +157,103 @@ describe('Conflicter.createBlockingCommitTransform()', () => {
 
     assert.deepStrictEqual(forwarded, []);
     assert.equal(read('tool.config'), 'disk\n');
+  });
+
+  it('should write nothing with the commit option, as the commit of the others', async () => {
+    const conflicter = new Conflicter(createAdapter(), { cwd });
+    await pipeline(
+      Readable.from([source, configuration]),
+      conflicter.createBlockingCommitTransform({ filter: file => file === configuration, commit: { write: false } }),
+      conflicter.createTransform(),
+      createCommitTransform({ write: false }),
+      passthrough(),
+    );
+
+    assert.deepStrictEqual(fs.readdirSync(cwd), []);
+    assert.equal(configuration.committed, true);
+    assert.equal(source.committed, true);
+  });
+
+  it('should give the filter the file of the store, with its type', async () => {
+    type MarkedFile = ConflicterFile & { editorMetadata?: { configuration?: boolean } };
+    const marked: MarkedFile = { ...createFile('marked', 'marked\n'), editorMetadata: { configuration: true } };
+    const files: string[] = [];
+
+    await pipeline(
+      Readable.from([source, marked]),
+      new Conflicter(createAdapter(), { cwd }).createBlockingCommitTransform<MarkedFile>({
+        filter: file => Boolean(file.editorMetadata?.configuration),
+      }),
+      passthrough((file: MarkedFile) => {
+        files.push(path.basename(file.path));
+      }),
+    );
+
+    assert.deepStrictEqual(files, ['marked', 'source.js']);
+    assert.equal(marked.committed, true);
+    assert.equal(source.state, 'modified');
+  });
+
+  it('should commit in steps when chained', async () => {
+    const attributes = createFile('.gitattributes', 'attributes\n');
+    for (const name of ['.gitattributes', 'tool.config']) {
+      fs.writeFileSync(path.join(cwd, name), 'disk\n');
+    }
+
+    const format = (readFrom: ConflicterFile, formatted: ConflicterFile) =>
+      createFileTransform(
+        'format',
+        file => {
+          file.contents = Buffer.from(`${file.contents?.toString()}by ${readFrom.contents?.toString()}`);
+        },
+        { filter: file => file === formatted },
+      );
+    const conflicter = new Conflicter(createAdapter('ignore', 'write'), { cwd });
+    // The transforms are streams, typed as the functions mem-fs also takes.
+    await pipeline([
+      Readable.from([source, configuration, attributes]),
+      conflicter.createBlockingCommitTransform({ filter: file => file === attributes }),
+      format(attributes, configuration),
+      conflicter.createBlockingCommitTransform({ filter: file => file === configuration }),
+      format(configuration, source),
+      conflicter.createTransform(),
+      createCommitTransform(),
+      passthrough(),
+    ] as any[]);
+
+    assert.equal(read('.gitattributes'), 'disk\n');
+    assert.equal(read('tool.config'), 'generated\nby disk\n');
+    assert.equal(read('source.js'), 'source\nby generated\nby disk\n');
+    assert.match(read('.yo-resolve') ?? '', /^\.gitattributes \w+\n$/);
+  });
+
+  it('should keep the disk contents of a configuration the .yo-resolve file refuses', async () => {
+    fs.writeFileSync(path.join(cwd, '.yo-resolve'), 'tool.config skip\n');
+    fs.writeFileSync(path.join(cwd, 'tool.config'), 'disk\n');
+
+    const blockingCommit = new Conflicter(createAdapter(), { cwd }).createBlockingCommitTransform({
+      filter: file => file.path.endsWith('.config'),
+    });
+    await pipeline(Readable.from([source, configuration]), createYoResolveTransform(), blockingCommit, passthrough());
+
+    assert.equal(configuration.contents?.toString(), 'disk\n');
+    assert.equal(configuration.state, undefined);
+    assert.equal(read('tool.config'), 'disk\n');
+  });
+
+  it('should keep one history entry of a configuration after the commit of the others', async () => {
+    fs.writeFileSync(path.join(cwd, 'tool.config'), 'disk\n');
+    recordFileState(configuration, { name: 'format', changed: true });
+    await commit([source, configuration], createAdapter('write'), { record: true });
+    assert.deepStrictEqual(configuration.conflicterHistory, [
+      { state: 'modified', committed: true, passes: [{ name: 'format', changed: true }] },
+    ]);
+
+    configuration = createFile('tool.config', 'generated again\n');
+    await commit([configuration], createAdapter('skip'), { record: true });
+    assert.deepStrictEqual(configuration.conflicterHistory, [
+      { state: 'modified', committed: false, passes: [{ name: 'conflicter', changed: true }] },
+    ]);
   });
 
   for (const yoResolveFileName of [undefined, '.custom-resolve']) {

@@ -20,7 +20,7 @@ import {
 } from 'diff';
 import { type FileTransform, loadFile } from 'mem-fs';
 import { binaryDiff } from './binary-diff.ts';
-import { createCommitTransform } from './commit-file.ts';
+import { type CommitOptions, createCommitTransform } from './commit-file.ts';
 import { type FileTransformOptions, type FileTransformRecord, createParallelFileTransform, recordFileState } from './file-transform.ts';
 import { type CommitFile, clearFileState, isFilePending, setFileState } from './state.ts';
 
@@ -128,9 +128,11 @@ export type ConflicterOptions = {
 
 type ConflicterTransformOptions = { yoResolveFileName?: string };
 
-export type BlockingCommitTransformOptions = ConflicterTransformOptions & {
+export type BlockingCommitTransformOptions<F extends CommitFile = CommitFile> = ConflicterTransformOptions & {
   /** The files to commit before the others go on, like the configuration a formatter after it reads. */
-  filter: (file: CommitFile) => boolean;
+  filter: (file: F) => boolean;
+  /** The options of the commit of these files, the ones of the commit of the others. */
+  commit?: CommitOptions;
 };
 
 const prepareChange = (changes: string, prefix: string) =>
@@ -679,12 +681,16 @@ export class Conflicter {
    * Every file is held until the last one came: the committed files are forwarded first, no longer pending, and the
    * others after them, untouched.
    */
-  createBlockingCommitTransform({ filter, yoResolveFileName }: BlockingCommitTransformOptions): FileTransform<CommitFile> {
+  createBlockingCommitTransform<F extends CommitFile = CommitFile>({
+    filter,
+    yoResolveFileName,
+    commit,
+  }: BlockingCommitTransformOptions<F>): FileTransform<F> {
     const yoResolveFilePath = path.resolve(this.cwd, yoResolveFileName ?? '.yo-resolve');
-    const blocking: CommitFile[] = [];
-    const others: CommitFile[] = [];
+    const blocking: F[] = [];
+    const others: F[] = [];
 
-    return createParallelFileTransform<CommitFile>(
+    return createParallelFileTransform<F>(
       'blocking-commit',
       file => {
         (file.path === yoResolveFilePath || filter(file) ? blocking : others).push(file);
@@ -693,13 +699,13 @@ export class Conflicter {
       {
         modifiedOnly: false,
         flush: async push => {
-          const committed: CommitFile[] = [];
+          const committed: F[] = [];
           // Waits for the end of the pipeline, not for each file: one a transform drops or holds doesn't block it.
           await pipeline(
             Readable.from(blocking),
             this.createTransform({ yoResolveFileName }) as unknown as NodeJS.ReadWriteStream,
-            createCommitTransform(),
-            async (files: AsyncIterable<CommitFile>) => {
+            createCommitTransform(commit),
+            async (files: AsyncIterable<F>) => {
               for await (const file of files) {
                 committed.push(file);
               }
@@ -711,7 +717,7 @@ export class Conflicter {
           }
         },
       },
-    ) as unknown as FileTransform<CommitFile>;
+    ) as unknown as FileTransform<F>;
   }
 }
 

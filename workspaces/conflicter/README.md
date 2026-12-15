@@ -65,7 +65,12 @@ await store.pipeline(
 - Every file is held until the last one came. The files of the filter are then committed and forwarded, no longer pending, and the others after them, untouched.
 - Use the same `Conflicter` for both transforms: an answer to overwrite all the files holds in both.
 - The `.yo-resolve` file of the `cwd` is committed with the files of the filter. Give the same `yoResolveFileName` to both transforms when it has another name.
-- The filter takes every file the next transforms read, like the ones a configuration loads.
+- The filter gets the file of the store, not only its path, and takes every file the next transforms read, like the ones a configuration loads.
+- A formatter of the files of the filter runs before the transform, filtered to them, and again after it for the others. Before it, it reads the configuration of that moment, which the user can still refuse.
+- Files can depend on files of the filter too: chain a transform for each step, like the `.gitattributes` file first, then the configurations.
+- Give it the options of the commit of the others in `commit`, like `{ write: false }` for a commit in memory.
+- A transform between the conflicter and the commit gets the files of the filter already committed: read `committed` and `stateCleared`, no longer `state`.
+- With `ignoreWhitespace`, a file differing from the disk only by whitespace is not written, and stays in the store as it was generated: read it from the disk.
 - When the user aborts at a later conflict, the files of the filter are already written.
 - With `dryRun`, nothing is written, and the files of the filter stay in the store as they were generated.
 
