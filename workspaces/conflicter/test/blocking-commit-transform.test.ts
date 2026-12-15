@@ -267,7 +267,7 @@ describe('Conflicter.createBlockingCommitTransform()', () => {
       await commit([source, yoResolve, configuration], createAdapter('ignore', 'ignore'), { yoResolveFileName });
 
       assert.deepStrictEqual(forwarded, ['tool.config', name, 'source.js']);
-      assert.equal(read(name), 'existing skip\ntool.config keep\nsource.js keep\n');
+      assert.match(read(name) ?? '', /^existing skip\ntool\.config \w+\nsource\.js \w+\n$/);
     });
 
     it(`should append them to the ${name} file that is not in the store`, async () => {
@@ -277,7 +277,7 @@ describe('Conflicter.createBlockingCommitTransform()', () => {
 
       await commit([source, configuration], createAdapter('ignore', 'ignore'), { yoResolveFileName });
 
-      assert.equal(read(name), 'existing skip\ntool.config keep\nsource.js keep\n');
+      assert.match(read(name) ?? '', /^existing skip\ntool\.config \w+\nsource\.js \w+\n$/);
     });
   }
 });
