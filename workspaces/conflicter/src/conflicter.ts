@@ -22,7 +22,10 @@ import { type FileTransformOptions, type FileTransformRecord, createParallelFile
 import { type CommitFile, clearFileState, isFilePending, setFileState } from './state.ts';
 
 const statusToSkipFile = [
+  /** Not written, the file of the store is left as it is: a dry run, or an identical file */
   'skip',
+  /** Refused, the file of the store gets what is on the disk */
+  'keep',
   /** Skip file and print diff */
   'diff',
   /** Skip file and add to .yo-resolve */
@@ -35,6 +38,24 @@ export type ConflicterStatus = ConflicterLog | (typeof statusToSkipFile)[number]
 
 const fileShouldBeSkipped = (action: ConflicterStatus): action is (typeof statusToSkipFile)[number] =>
   (statusToSkipFile as readonly string[]).includes(action);
+
+/**
+ * Give a file refused its contents and its mode on the disk, for who reads it from the store later to read the file that
+ * was kept. One that can't be read from the disk, like a new file or a directory, is left as it is.
+ * @return whether its contents changed.
+ */
+const restoreFromDisk = async (file: CommitFile): Promise<boolean> => {
+  const before = file.contents;
+  try {
+    const [stat, contents] = await Promise.all([fsStat(file.path), readFile(file.path)]);
+    file.stat = stat;
+    file.contents = contents;
+  } catch {
+    return false;
+  }
+
+  return !before?.equals(file.contents);
+};
 
 export type ConflicterAction = 'write' | 'abort' | 'diff' | 'reload' | 'force' | 'edit' | 'ask' | 'skip' | 'ignore';
 
@@ -353,6 +374,12 @@ export class Conflicter {
       throw error;
     }
 
+    // Refused, by the user or by a status given before, like the one of a .yo-resolve file. The skip of a dry run and of an
+    // identical file is set below.
+    if (internalFile.conflicter === 'skip') {
+      setConflicterStatus(internalFile, 'keep');
+    }
+
     if (this.dryRun) {
       if (internalFile.conflicterChanges) {
         await this._printDiff({ file: internalFile as ConflictedFile });
@@ -558,6 +585,17 @@ export class Conflicter {
     let yoResolveFile: ConflicterFileInternal;
     let yoResolveContents = '';
 
+    // The conflicter changes the contents of a refused file, and of the .yo-resolve file it appends to, only.
+    const recordChange = (file: CommitFile, before: Buffer | null): void => {
+      if (record) {
+        recordFileState(file, {
+          name: 'conflicter',
+          changed: true,
+          ...(typeof record === 'object' && record.contents && { contents: before }),
+        });
+      }
+    };
+
     return createParallelFileTransform<ConflicterFileInternal>(
       'conflicter',
       async (file: ConflicterFileInternal) => {
@@ -578,7 +616,7 @@ export class Conflicter {
 
         if (action) {
           if (action === 'ignore') {
-            yoResolveContents += `${file.relativePath} skip\n`;
+            yoResolveContents += `${file.relativePath} keep\n`;
           } else if (action === 'diff') {
             try {
               const stat = await fsStat(file.path);
@@ -591,6 +629,11 @@ export class Conflicter {
           }
 
           if (fileShouldBeSkipped(action)) {
+            const before = conflicterFile.contents;
+            if (action !== 'skip' && (await restoreFromDisk(conflicterFile))) {
+              recordChange(conflicterFile, before);
+            }
+
             clearFileState(conflicterFile);
           }
         }
@@ -612,15 +655,7 @@ export class Conflicter {
             setFileState(yoResolveFile, 'modified');
             const before = yoResolveFile.contents;
             yoResolveFile.contents = Buffer.from((before?.toString() ?? '') + yoResolveContents);
-            if (record) {
-              // The ignored files appended to it, the one change of the conflicter to the contents of a file.
-              recordFileState(yoResolveFile, {
-                name: 'conflicter',
-                changed: true,
-                ...(typeof record === 'object' && record.contents && { contents: before }),
-              });
-            }
-
+            recordChange(yoResolveFile, before);
             push(yoResolveFile);
           } else if (yoResolveFile) {
             push(yoResolveFile);
