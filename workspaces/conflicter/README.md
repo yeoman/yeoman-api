@@ -34,7 +34,7 @@ src/main.js skip
 src/config/** keep
 ```
 
-The conflicter writes `keep` for a file the user ignores. A version up to 4.7.0 doesn't know it, and overwrites the file without asking: use `skip`, also the default of a line without a status, in a project generated with one of them too.
+`skip`, the default of a line without a status, is what the conflicter writes for a file the user ignores. A version up to 4.7.0 doesn't know `keep`, and overwrites the file without asking: don't use it in a project generated with one of them too.
 
 The filter takes the pending files and the `.yo-resolve` files. It is optional: each transform checks only the pending files, and forwards any other file untouched, a status set on it included, to the commit, which clears its state.
 

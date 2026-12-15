@@ -616,7 +616,8 @@ export class Conflicter {
 
         if (action) {
           if (action === 'ignore') {
-            yoResolveContents += `${file.relativePath} keep\n`;
+            // Not `keep`, which the versions up to 4.7.0 don't know: they would overwrite the file without asking.
+            yoResolveContents += `${file.relativePath} skip\n`;
           } else if (action === 'diff') {
             try {
               const stat = await fsStat(file.path);
