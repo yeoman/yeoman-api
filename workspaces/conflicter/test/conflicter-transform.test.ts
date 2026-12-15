@@ -108,7 +108,7 @@ describe('Transform stream', () => {
 
     it('should write .yo-resolve file', () => {
       expect(yoResolveFile).toBeTruthy();
-      expect(yoResolveFile!.contents!.toString()).toBe('conflicterIgnoreFile keep\n');
+      expect(yoResolveFile!.contents!.toString()).toBe('conflicterIgnoreFile skip\n');
     });
 
     it('should forward the files that are not pending without checking them', () => {
@@ -179,7 +179,7 @@ describe('Transform stream', () => {
       await run([ignored, yoResolve]);
 
       assert.deepStrictEqual(forwarded, [ignored, yoResolve]);
-      assert.equal(yoResolve.contents?.toString(), `existing skip\n${path.join('sub', 'ignored')} keep\n`);
+      assert.equal(yoResolve.contents?.toString(), `existing skip\n${path.join('sub', 'ignored')} skip\n`);
       assert.equal(ignored.state, undefined);
     });
 
@@ -222,7 +222,7 @@ describe('Transform stream', () => {
       // The other files are checked concurrently, in no order, and the .yo-resolve file comes at the end.
       assert.deepStrictEqual(new Set(forwarded.slice(0, -1)), new Set([defaultYoResolve, ignored]));
       assert.equal(forwarded.at(-1), customYoResolve);
-      assert.equal(customYoResolve.contents?.toString(), 'ignored keep\n');
+      assert.equal(customYoResolve.contents?.toString(), 'ignored skip\n');
       assert.equal(customYoResolve.state, 'modified');
       assert.equal(defaultYoResolve.contents, null);
     });

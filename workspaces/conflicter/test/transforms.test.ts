@@ -71,7 +71,7 @@ describe('createConflicterTransforms()', () => {
     assert.equal(defaultToSkip.state, 'modified');
     assert.equal(defaultToSkip.stateCleared, undefined);
     assert.equal(yoResolve.state, 'modified');
-    assert.equal(yoResolve.contents?.toString(), 'contentignored keep\n');
+    assert.equal(yoResolve.contents?.toString(), 'contentignored skip\n');
     assert.equal(forwarded.at(-1), yoResolve);
   });
 });
