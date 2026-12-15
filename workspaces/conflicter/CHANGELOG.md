@@ -3,6 +3,20 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [4.8.0](https://github.com/yeoman/yeoman-api/compare/@yeoman/conflicter@4.7.0...@yeoman/conflicter@4.8.0) (2026-12-15)
+
+
+### Features
+
+* **conflicter:** add createBlockingCommitTransform, to commit some files before the others ([#458](https://github.com/yeoman/yeoman-api/issues/458)) ([f43c6c2](https://github.com/yeoman/yeoman-api/commit/f43c6c29bff072af9952966656c5b92494fd866c))
+* **conflicter:** keep the contents of the disk for a refused file ([#456](https://github.com/yeoman/yeoman-api/issues/456)) ([d74e900](https://github.com/yeoman/yeoman-api/commit/d74e9006cbc46a4c0aa1b655a4db8acb52159f3c))
+* **conflicter:** take transforms in createBlockingCommitTransform ([#460](https://github.com/yeoman/yeoman-api/issues/460)) ([5778dde](https://github.com/yeoman/yeoman-api/commit/5778ddeb076827f39319c68df79c34956f49dc45))
+
+
+### Bug Fixes
+
+* **conflicter:** write skip for an ignored file to the .yo-resolve file ([#459](https://github.com/yeoman/yeoman-api/issues/459)) ([5696954](https://github.com/yeoman/yeoman-api/commit/5696954e548572087698a97ada9313de2aa17617))
+
 ## [4.7.0](https://github.com/yeoman/yeoman-api/compare/@yeoman/conflicter@4.6.0...@yeoman/conflicter@4.7.0) (2026-12-14)
 
 
