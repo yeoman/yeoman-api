@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { stat as fsStat, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
-import { Readable } from 'node:stream';
+import { Readable, Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { Buffer } from 'node:buffer';
 import type { InputOutputAdapter } from '@yeoman/adapter/types';
@@ -131,6 +131,11 @@ type ConflicterTransformOptions = { yoResolveFileName?: string };
 export type BlockingCommitTransformOptions<F extends CommitFile = CommitFile> = ConflicterTransformOptions & {
   /** The files to commit before the others go on, like the configuration a formatter after it reads. */
   filter: (file: F) => boolean;
+  /**
+   * The transforms of these files before the conflicter, like the formatters, in their order. They get the `.yo-resolve`
+   * file of the `cwd` too. A stream goes in one pipeline only: give the others their own.
+   */
+  transforms?: Array<FileTransform<F>>;
   /** The options of the commit of these files, the ones of the commit of the others. */
   commit?: CommitOptions;
 };
@@ -685,6 +690,7 @@ export class Conflicter {
   createBlockingCommitTransform<F extends CommitFile = CommitFile>({
     filter,
     yoResolveFileName,
+    transforms = [],
     commit,
   }: BlockingCommitTransformOptions<F>): FileTransform<F> {
     const yoResolveFilePath = path.resolve(this.cwd, yoResolveFileName ?? '.yo-resolve');
@@ -702,16 +708,20 @@ export class Conflicter {
         flush: async push => {
           const committed: F[] = [];
           // Waits for the end of the pipeline, not for each file: one a transform drops or holds doesn't block it.
-          await pipeline(
+          await pipeline([
             Readable.from(blocking),
+            // Streams, or functions of an async iterable, which a pipeline takes both.
+            ...(transforms as unknown as NodeJS.ReadWriteStream[]),
             this.createTransform({ yoResolveFileName }) as unknown as NodeJS.ReadWriteStream,
             createCommitTransform(commit),
-            async (files: AsyncIterable<F>) => {
-              for await (const file of files) {
+            new Writable({
+              objectMode: true,
+              write(file: F, _encoding, callback) {
                 committed.push(file);
-              }
-            },
-          );
+                callback();
+              },
+            }),
+          ]);
 
           for (const file of [...committed, ...others]) {
             push(file);

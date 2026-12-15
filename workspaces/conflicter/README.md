@@ -54,9 +54,8 @@ const isConfiguration = file => ['.prettierrc', 'pyproject.toml'].includes(path.
 await store.pipeline(
   createYoResolveTransform(),
   forceYoFiles(),
-  formatConfigurations, // what changes the configurations comes before
-  conflicter.createBlockingCommitTransform({ filter: isConfiguration }),
-  formatOthers, // reads the configurations
+  conflicter.createBlockingCommitTransform({ filter: isConfiguration, transforms: [createFormatter()] }),
+  createFormatter(), // reads the configurations, for the others
   conflicter.createTransform(),
   createCommitTransform(),
 );
@@ -66,7 +65,8 @@ await store.pipeline(
 - Use the same `Conflicter` for both transforms: an answer to overwrite all the files holds in both.
 - The `.yo-resolve` file of the `cwd` is committed with the files of the filter. Give the same `yoResolveFileName` to both transforms when it has another name.
 - The filter gets the file of the store, not only its path, and takes every file the next transforms read, like the ones a configuration loads.
-- A formatter of the files of the filter runs before the transform, filtered to them, and again after it for the others. Before it, it reads the configuration of that moment, which the user can still refuse.
+- `transforms` run on the files of the filter only, and on the `.yo-resolve` file, before the conflicter, for a conflict to compare the files as they would be written. A formatter there reads the configuration of that moment, which the user can still refuse.
+- A stream goes in one pipeline only: create another formatter for the others, after the transform. It gets the files of the filter too, no longer modified, which the file transforms of this package skip by default.
 - Files can depend on files of the filter too: chain a transform for each step, like the `.gitattributes` file first, then the configurations.
 - Give it the options of the commit of the others in `commit`, like `{ write: false }` for a commit in memory.
 - A transform between the conflicter and the commit gets the files of the filter already committed: read `committed` and `stateCleared`, no longer `state`.

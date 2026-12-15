@@ -7,9 +7,11 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'expect-node';
 import { passthrough, pipeline } from '@yeoman/transform';
+import { type FileTransform } from 'mem-fs';
 import { TestAdapter } from '@yeoman/adapter/testing';
 import { createCommitTransform, createFileTransform } from '../src/commit.ts';
 import { Conflicter, type ConflicterFile, type ConflicterOptions } from '../src/conflicter.ts';
+import { type CommitFile } from '../src/state.ts';
 import { recordFileState } from '../src/file-transform.ts';
 import { createYoResolveTransform } from '../src/yo-resolve.ts';
 
@@ -192,6 +194,65 @@ describe('Conflicter.createBlockingCommitTransform()', () => {
     assert.deepStrictEqual(files, ['marked', 'source.js']);
     assert.equal(marked.committed, true);
     assert.equal(source.state, 'modified');
+  });
+
+  it('should run the transforms on the files of the filter only, before the conflicter', async () => {
+    fs.writeFileSync(path.join(cwd, 'tool.config'), 'generated\nstream\nfunction\n');
+    const yoResolve = createFile('.yo-resolve', '');
+    const transformed: string[] = [];
+    const append = (file: ConflicterFile, text: string) => {
+      transformed.push(`${text} ${path.basename(file.path)}`);
+      file.contents = Buffer.from(`${file.contents?.toString()}${text}\n`);
+    };
+
+    await pipeline(
+      Readable.from([source, configuration, yoResolve]),
+      // No prompt: the configuration is identical to the one of the disk once transformed.
+      new Conflicter(createAdapter(), { cwd }).createBlockingCommitTransform<ConflicterFile>({
+        filter: file => file === configuration,
+        transforms: [
+          createFileTransform<ConflicterFile>('stream', file => {
+            append(file, 'stream');
+          }),
+          async function* (files: AsyncIterable<ConflicterFile>) {
+            for await (const file of files) {
+              append(file, 'function');
+              yield file;
+            }
+          } as unknown as FileTransform<ConflicterFile>,
+        ],
+      }),
+      passthrough(),
+    );
+
+    assert.deepStrictEqual(
+      new Set(transformed),
+      new Set(['stream tool.config', 'stream .yo-resolve', 'function tool.config', 'function .yo-resolve']),
+    );
+    assert.equal(configuration.state, undefined);
+    assert.equal(source.contents?.toString(), 'source\n');
+    assert.equal(source.state, 'modified');
+  });
+
+  it('should forward no file when a transform fails', async () => {
+    const conflicter = new Conflicter(createAdapter(), { cwd });
+    const files: ConflicterFile[] = [];
+    const fail = createFileTransform<CommitFile>('fail', () => {
+      throw new Error('cannot format');
+    });
+
+    await expect(
+      pipeline(
+        Readable.from([source, configuration]),
+        conflicter.createBlockingCommitTransform({ filter: file => file === configuration, transforms: [fail] }),
+        passthrough((file: ConflicterFile) => {
+          files.push(file);
+        }),
+      ),
+    ).rejects.toThrow('cannot format');
+
+    assert.deepStrictEqual(files, []);
+    assert.equal(read('tool.config'), undefined);
   });
 
   it('should commit in steps when chained', async () => {
