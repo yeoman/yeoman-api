@@ -25,6 +25,17 @@ The transforms, in their order:
 - `.yo-rc.json`, `.yo-rc-global.json` and the `.yo-resolve` files forced;
 - the conflicter, which appends the ignored files to the `.yo-resolve` file of the `cwd`.
 
+A file refused, by the answer of the user or by a `.yo-resolve` file, is not written, and the file of the store gets the contents and the mode of the one on the disk: a transform or a generator reading it later reads the file that was kept. A refused file that is not on the disk stays in the store as it was generated. With `dryRun`, no file of the store is changed.
+
+In a `.yo-resolve` file, `keep` and `skip` both refuse the file:
+
+```
+src/main.js skip
+src/config/** keep
+```
+
+The conflicter writes `keep` for a file the user ignores. A version up to 4.7.0 doesn't know it, and overwrites the file without asking: use `skip`, also the default of a line without a status, in a project generated with one of them too.
+
 The filter takes the pending files and the `.yo-resolve` files. It is optional: each transform checks only the pending files, and forwards any other file untouched, a status set on it included, to the commit, which clears its state.
 
 `createCommitTransform()`, imported from `@yeoman/conflicter/commit`, commits each file to the disk, one at a time and in the order they come, as the commit of mem-fs-editor does: a modified file is written, a deleted one that exists on disk is removed, and both are marked committed. Any other file, like one the conflicter skipped, has its state cleared. With `{ write: false }`, nothing is written nor removed, and the files are marked committed only, for a commit in memory. A deleted file is still looked up on the disk, as mem-fs-editor does: one that is not there, like in a generation in memory, has its state cleared without a commit.
@@ -78,7 +89,7 @@ const conflicter = new Conflicter(adapter, { record: { contents: true } });
 const transform = createParallelFileTransform('formatter', format, { ...conflicter.getTransformOptions(), filter });
 ```
 
-With it, the conflicter records its own pass, named `conflicter`, on the `.yo-resolve` file it appends the ignored files to, its one change to the contents of a file.
+With it, the conflicter records its own pass, named `conflicter`, on the files it changes the contents of: the `.yo-resolve` file it appends the ignored files to, and a refused file given its contents on the disk, whose pass moves to its `conflicterHistory` at once, with `committed: false`.
 
 A transform run again on a file adds another pass, after the ones before it. The contents are compared as buffers, and the contents before are the buffer the file had: a function changes the contents by giving the file a new buffer, not by writing into the one it has, which would change the contents recorded before it too.
 

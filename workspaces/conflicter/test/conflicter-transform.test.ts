@@ -1,14 +1,23 @@
 import assert from 'node:assert';
 import { Buffer } from 'node:buffer';
+import fs from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { beforeEach, describe, exnode, expect, it } from 'expect-node';
+import { afterEach, beforeEach, describe, exnode, expect, it } from 'expect-node';
 import { passthrough, pipeline } from '@yeoman/transform';
 import { TestAdapter } from '@yeoman/adapter/testing';
-import { Conflicter, type ConflicterFile, createConflicterTransform } from '../src/conflicter.ts';
+import {
+  Conflicter,
+  type ConflicterFile,
+  type ConflicterOptions,
+  type ConflicterStatus,
+  createConflicterTransform,
+} from '../src/conflicter.ts';
 import { type FileTransformRecord, getFileStatePasses } from '../src/file-transform.ts';
-import { forceFileTransform, forceYoFiles } from '../src/transform.ts';
+import { createConflicterTransforms, forceFileTransform, forceYoFiles } from '../src/transform.ts';
 
 const fixturesFolder = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 
@@ -99,7 +108,7 @@ describe('Transform stream', () => {
 
     it('should write .yo-resolve file', () => {
       expect(yoResolveFile).toBeTruthy();
-      expect(yoResolveFile!.contents!.toString()).toBe('conflicterIgnoreFile skip\n');
+      expect(yoResolveFile!.contents!.toString()).toBe('conflicterIgnoreFile keep\n');
     });
 
     it('should forward the files that are not pending without checking them', () => {
@@ -170,7 +179,7 @@ describe('Transform stream', () => {
       await run([ignored, yoResolve]);
 
       assert.deepStrictEqual(forwarded, [ignored, yoResolve]);
-      assert.equal(yoResolve.contents?.toString(), `existing skip\n${path.join('sub', 'ignored')} skip\n`);
+      assert.equal(yoResolve.contents?.toString(), `existing skip\n${path.join('sub', 'ignored')} keep\n`);
       assert.equal(ignored.state, undefined);
     });
 
@@ -213,9 +222,114 @@ describe('Transform stream', () => {
       // The other files are checked concurrently, in no order, and the .yo-resolve file comes at the end.
       assert.deepStrictEqual(new Set(forwarded.slice(0, -1)), new Set([defaultYoResolve, ignored]));
       assert.equal(forwarded.at(-1), customYoResolve);
-      assert.equal(customYoResolve.contents?.toString(), 'ignored skip\n');
+      assert.equal(customYoResolve.contents?.toString(), 'ignored keep\n');
       assert.equal(customYoResolve.state, 'modified');
       assert.equal(defaultYoResolve.contents, null);
+    });
+  });
+
+  describe('Conflicter.createTransform() with a refused file', () => {
+    const generated = Buffer.from('generated\n');
+    let cwd: string;
+    let filePath: string;
+
+    beforeEach(async () => {
+      cwd = await mkdtemp(path.join(os.tmpdir(), 'conflicter-'));
+      filePath = path.join(cwd, 'file.txt');
+      fs.writeFileSync(filePath, 'disk\n');
+      fs.chmodSync(filePath, 0o644);
+    });
+
+    afterEach(async () => {
+      await rm(cwd, { recursive: true, force: true });
+    });
+
+    const run = async (file: ConflicterFile, options: ConflicterOptions = {}, action = 'skip') => {
+      const adapter = new TestAdapter({ mockedAnswers: { action } });
+      const [yoResolve, forceYo, conflicter] = createConflicterTransforms(adapter, { cwd, ...options });
+      await pipeline(Readable.from([file]), yoResolve, forceYo, conflicter, passthrough());
+      return file;
+    };
+
+    const createFile = (values: Partial<ConflicterFile> = {}): ConflicterFile => ({
+      state: 'modified',
+      path: filePath,
+      contents: generated,
+      ...values,
+    });
+
+    for (const action of ['skip', 'ignore']) {
+      it(`should give the file the contents of the disk when the user answers ${action}`, async () => {
+        const file = await run(createFile(), {}, action);
+
+        assert.equal(file.contents?.toString(), 'disk\n');
+        assert.equal(file.state, undefined);
+        assert.equal(file.stateCleared, 'modified');
+        assert.equal(fs.readFileSync(filePath, 'utf8'), 'disk\n');
+      });
+    }
+
+    for (const status of ['skip', 'keep', 'ignore', 'diff'] as ConflicterStatus[]) {
+      it(`should give the file the contents of the disk with ${status} in the .yo-resolve file`, async () => {
+        fs.writeFileSync(path.join(cwd, '.yo-resolve'), `file.txt ${status}\n`);
+        const file = await run(createFile(), {}, 'write');
+
+        assert.equal(file.contents?.toString(), 'disk\n');
+        assert.equal(file.state, undefined);
+      });
+    }
+
+    it('should give a file not deleted the contents of the disk', async () => {
+      const file = await run(createFile({ state: 'deleted', contents: null }));
+
+      assert.equal(file.contents?.toString(), 'disk\n');
+      assert.equal(file.state, undefined);
+    });
+
+    it('should give the file the mode of the disk', async () => {
+      const { mode } = fs.statSync(filePath);
+      const file = await run(createFile({ contents: Buffer.from('disk\n'), stat: { mode: 1 } }), { record: true });
+
+      assert.equal(file.stat?.mode, mode);
+      // The contents are the same: the conflicter has no pass.
+      assert.deepStrictEqual(file.conflicterHistory, [{ state: 'modified', committed: false }]);
+    });
+
+    it('should leave a new file as it was generated', async () => {
+      fs.writeFileSync(path.join(cwd, '.yo-resolve'), 'new.txt keep\n');
+      const file = await run(createFile({ path: path.join(cwd, 'new.txt') }), { record: true });
+
+      assert.equal(file.contents, generated);
+      assert.equal(file.state, undefined);
+      assert.deepStrictEqual(file.conflicterHistory, [{ state: 'modified', committed: false }]);
+    });
+
+    it('should leave the file as it was generated with dryRun', async () => {
+      const asked = await run(createFile(), { dryRun: true });
+      assert.equal(asked.contents, generated);
+
+      fs.writeFileSync(path.join(cwd, '.yo-resolve'), 'file.txt keep\n');
+      const refused = await run(createFile(), { dryRun: true });
+      assert.equal(refused.contents, generated);
+    });
+
+    it('should leave the contents of an identical file', async () => {
+      const contents = Buffer.from('disk  \n');
+      const file = await run(createFile({ contents }), { ignoreWhitespace: true });
+      assert.equal(file.contents, contents);
+    });
+
+    it('should record the pass of the conflicter', async () => {
+      const file = await run(createFile(), { record: { contents: true } });
+
+      assert.deepStrictEqual(file.conflicterHistory, [
+        {
+          state: 'modified',
+          committed: false,
+          passes: [{ name: 'conflicter', changed: true, contents: generated }],
+          contents: Buffer.from('disk\n'),
+        },
+      ]);
     });
   });
 

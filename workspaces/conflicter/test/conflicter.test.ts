@@ -137,7 +137,7 @@ describe('Conflicter', () => {
       );
 
       const file = await conflicter.checkForCollision(conflictingFile);
-      assert.equal(file.conflicter, 'skip');
+      assert.equal(file.conflicter, 'keep');
     });
 
     it('user choose "force"', async () => {
@@ -299,7 +299,7 @@ describe('Conflicter', () => {
            content
 `),
       });
-      assert.equal(file.conflicter, 'skip');
+      assert.equal(file.conflicter, 'keep');
     });
 
     it('does not give a conflict on same binary files', async () => {
@@ -496,7 +496,7 @@ describe('Conflicter', () => {
         contents: Buffer.from('initial content\nmore content\n'),
       });
 
-      assert.equal(file.conflicter, 'skip');
+      assert.equal(file.conflicter, 'keep');
       expect(testAdapter.log.colored).toHaveBeenCalledTimes(1);
       expect(testAdapter.log.colored).toHaveBeenCalledWith([
         { message: '\n' },
@@ -710,7 +710,7 @@ describe('Conflicter', () => {
       const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }));
 
       const file = await conflicter.checkForCollision(conflictingFile);
-      assert.equal(file.conflicter, 'skip');
+      assert.equal(file.conflicter, 'keep');
       assert.equal(testAdapter.calls.length, 2);
     });
 
@@ -744,7 +744,7 @@ describe('Conflicter', () => {
         contents: Buffer.from('new content\n'),
       });
 
-      assert.equal(file.conflicter, 'skip');
+      assert.equal(file.conflicter, 'keep');
       assert.equal(file.contents?.toString(), 'initial content\n');
       assert.equal(testAdapter.calls.length, 2);
       expect(testAdapter.calls[1].question).toMatchObject({
@@ -783,7 +783,7 @@ describe('Conflicter', () => {
         contents: null,
       });
 
-      assert.equal(file.conflicter, 'skip');
+      assert.equal(file.conflicter, 'keep');
       assert.equal(file.contents?.toString(), '');
       assert.equal(testAdapter.calls.length, 3);
     });
@@ -797,12 +797,12 @@ describe('Conflicter', () => {
       expect(testAdapter.log.info).toHaveBeenCalledWith('Unknown conflicter action: unknown');
     });
 
-    it('gives skip when a custom action gives no status', async () => {
+    it('gives keep when a custom action gives no status', async () => {
       const testAdapter = new TestAdapter({ mockedAnswers: { action() {} } });
       const conflicter = new Conflicter(new QueuedAdapter({ adapter: testAdapter }));
 
       const file = await conflicter.checkForCollision(conflictingFile);
-      assert.equal(file.conflicter, 'skip');
+      assert.equal(file.conflicter, 'keep');
     });
 
     it('logs an unknown action through the adapter given by the queue', async () => {
