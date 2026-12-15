@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import { stat as fsStat, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { Buffer } from 'node:buffer';
 import type { InputOutputAdapter } from '@yeoman/adapter/types';
 import type { ColoredMessage, QueuedAdapter } from '@yeoman/types';
@@ -18,6 +20,7 @@ import {
 } from 'diff';
 import { type FileTransform, loadFile } from 'mem-fs';
 import { binaryDiff } from './binary-diff.ts';
+import { createCommitTransform } from './commit-file.ts';
 import { type FileTransformOptions, type FileTransformRecord, createParallelFileTransform, recordFileState } from './file-transform.ts';
 import { type CommitFile, clearFileState, isFilePending, setFileState } from './state.ts';
 
@@ -124,6 +127,11 @@ export type ConflicterOptions = {
 };
 
 type ConflicterTransformOptions = { yoResolveFileName?: string };
+
+export type ConfigurationTransformOptions = ConflicterTransformOptions & {
+  /** The files the next transforms read, like the configuration of a formatter, to commit before the others go on. */
+  filter: (file: CommitFile) => boolean;
+};
 
 const prepareChange = (changes: string, prefix: string) =>
   changes
@@ -659,6 +667,47 @@ export class Conflicter {
             push(yoResolveFile);
           } else if (yoResolveFile) {
             push(yoResolveFile);
+          }
+        },
+      },
+    ) as unknown as FileTransform<CommitFile>;
+  }
+
+  /**
+   * A transform committing the files of the filter, and the `.yo-resolve` file of the `cwd`, through this conflicter
+   * before any file goes on, for the next transforms to read them as they are on the disk, written or refused.
+   * Every file is held until the last one came: the committed files are forwarded first, no longer pending, and the
+   * others after them, untouched.
+   */
+  createConfigurationTransform({ filter, yoResolveFileName }: ConfigurationTransformOptions): FileTransform<CommitFile> {
+    const yoResolveFilePath = path.resolve(this.cwd, yoResolveFileName ?? '.yo-resolve');
+    const configurations: CommitFile[] = [];
+    const others: CommitFile[] = [];
+
+    return createParallelFileTransform<CommitFile>(
+      'configuration',
+      file => {
+        (file.path === yoResolveFilePath || filter(file) ? configurations : others).push(file);
+        return false;
+      },
+      {
+        modifiedOnly: false,
+        flush: async push => {
+          const committed: CommitFile[] = [];
+          // Waits for the end of the pipeline, not for each file: one a transform drops or holds doesn't block it.
+          await pipeline(
+            Readable.from(configurations),
+            this.createTransform({ yoResolveFileName }) as unknown as NodeJS.ReadWriteStream,
+            createCommitTransform(),
+            async (files: AsyncIterable<CommitFile>) => {
+              for await (const file of files) {
+                committed.push(file);
+              }
+            },
+          );
+
+          for (const file of [...committed, ...others]) {
+            push(file);
           }
         },
       },
