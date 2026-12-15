@@ -11,7 +11,7 @@ import { TestAdapter } from '@yeoman/adapter/testing';
 import { createCommitTransform } from '../src/commit.ts';
 import { Conflicter, type ConflicterFile, type ConflicterOptions } from '../src/conflicter.ts';
 
-describe('Conflicter.createConfigurationTransform()', () => {
+describe('Conflicter.createBlockingCommitTransform()', () => {
   let cwd: string;
   let configuration: ConflicterFile;
   let source: ConflicterFile;
@@ -50,7 +50,7 @@ describe('Conflicter.createConfigurationTransform()', () => {
     const conflicter = new Conflicter(adapter, { cwd, ...options });
     await pipeline(
       Readable.from(files),
-      conflicter.createConfigurationTransform({ filter: file => file.path.endsWith('.config'), yoResolveFileName }),
+      conflicter.createBlockingCommitTransform({ filter: file => file.path.endsWith('.config'), yoResolveFileName }),
       passthrough((file: ConflicterFile) => {
         const name = path.basename(file.path);
         forwarded.push(name);

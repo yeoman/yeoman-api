@@ -40,9 +40,9 @@ The filter takes the pending files and the `.yo-resolve` files. It is optional: 
 
 `createCommitTransform()`, imported from `@yeoman/conflicter/commit`, commits each file to the disk, one at a time and in the order they come, as the commit of mem-fs-editor does: a modified file is written, a deleted one that exists on disk is removed, and both are marked committed. Any other file, like one the conflicter skipped, has its state cleared. With `{ write: false }`, nothing is written nor removed, and the files are marked committed only, for a commit in memory. A deleted file is still looked up on the disk, as mem-fs-editor does: one that is not there, like in a generation in memory, has its state cleared without a commit.
 
-### Commit the configurations first
+### Commit some files first
 
-A formatter reads its configuration from files of the same commit, which the user can refuse at a conflict. `createConfigurationTransform()` of a `Conflicter` commits them, through the conflicter, before any file goes on to the next transforms, which then read the configuration that was kept, from the disk or from the store:
+`createBlockingCommitTransform()` of a `Conflicter` commits the files of its filter, through the conflicter, and blocks the others until then. The next transforms read the files that were kept, written or refused, from the disk or from the store. For example, a formatter reads its configuration from files of the same commit, which the user can refuse at a conflict:
 
 ```js
 import { Conflicter, createYoResolveTransform, forceYoFiles } from '@yeoman/conflicter';
@@ -55,7 +55,7 @@ await store.pipeline(
   createYoResolveTransform(),
   forceYoFiles(),
   formatConfigurations, // what changes the configurations comes before
-  conflicter.createConfigurationTransform({ filter: isConfiguration }),
+  conflicter.createBlockingCommitTransform({ filter: isConfiguration }),
   formatOthers, // reads the configurations
   conflicter.createTransform(),
   createCommitTransform(),
@@ -64,10 +64,10 @@ await store.pipeline(
 
 - Every file is held until the last one came. The files of the filter are then committed and forwarded, no longer pending, and the others after them, untouched.
 - Use the same `Conflicter` for both transforms: an answer to overwrite all the files holds in both.
-- The `.yo-resolve` file of the `cwd` is committed with the configurations. Give the same `yoResolveFileName` to both transforms when it has another name.
-- The filter takes every file the next transforms read, the ones a configuration loads included.
-- When the user aborts at a later conflict, the configurations are already written.
-- With `dryRun`, nothing is written, and the configurations stay in the store as they were generated.
+- The `.yo-resolve` file of the `cwd` is committed with the files of the filter. Give the same `yoResolveFileName` to both transforms when it has another name.
+- The filter takes every file the next transforms read, like the ones a configuration loads.
+- When the user aborts at a later conflict, the files of the filter are already written.
+- With `dryRun`, nothing is written, and the files of the filter stay in the store as they were generated.
 
 ## File state
 

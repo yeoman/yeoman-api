@@ -128,8 +128,8 @@ export type ConflicterOptions = {
 
 type ConflicterTransformOptions = { yoResolveFileName?: string };
 
-export type ConfigurationTransformOptions = ConflicterTransformOptions & {
-  /** The files the next transforms read, like the configuration of a formatter, to commit before the others go on. */
+export type BlockingCommitTransformOptions = ConflicterTransformOptions & {
+  /** The files to commit before the others go on, like the configuration a formatter after it reads. */
   filter: (file: CommitFile) => boolean;
 };
 
@@ -679,15 +679,15 @@ export class Conflicter {
    * Every file is held until the last one came: the committed files are forwarded first, no longer pending, and the
    * others after them, untouched.
    */
-  createConfigurationTransform({ filter, yoResolveFileName }: ConfigurationTransformOptions): FileTransform<CommitFile> {
+  createBlockingCommitTransform({ filter, yoResolveFileName }: BlockingCommitTransformOptions): FileTransform<CommitFile> {
     const yoResolveFilePath = path.resolve(this.cwd, yoResolveFileName ?? '.yo-resolve');
-    const configurations: CommitFile[] = [];
+    const blocking: CommitFile[] = [];
     const others: CommitFile[] = [];
 
     return createParallelFileTransform<CommitFile>(
-      'configuration',
+      'blocking-commit',
       file => {
-        (file.path === yoResolveFilePath || filter(file) ? configurations : others).push(file);
+        (file.path === yoResolveFilePath || filter(file) ? blocking : others).push(file);
         return false;
       },
       {
@@ -696,7 +696,7 @@ export class Conflicter {
           const committed: CommitFile[] = [];
           // Waits for the end of the pipeline, not for each file: one a transform drops or holds doesn't block it.
           await pipeline(
-            Readable.from(configurations),
+            Readable.from(blocking),
             this.createTransform({ yoResolveFileName }) as unknown as NodeJS.ReadWriteStream,
             createCommitTransform(),
             async (files: AsyncIterable<CommitFile>) => {
