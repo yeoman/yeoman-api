@@ -40,6 +40,40 @@ The filter takes the pending files and the `.yo-resolve` files. It is optional: 
 
 `createCommitTransform()`, imported from `@yeoman/conflicter/commit`, commits each file to the disk, one at a time and in the order they come, as the commit of mem-fs-editor does: a modified file is written, a deleted one that exists on disk is removed, and both are marked committed. Any other file, like one the conflicter skipped, has its state cleared. With `{ write: false }`, nothing is written nor removed, and the files are marked committed only, for a commit in memory. A deleted file is still looked up on the disk, as mem-fs-editor does: one that is not there, like in a generation in memory, has its state cleared without a commit.
 
+### Commit some files first
+
+`createBlockingCommitTransform()` of a `Conflicter` commits the files of its filter, through the conflicter, and blocks the others until then. The next transforms read the files that were kept, written or refused, from the disk or from the store. For example, a formatter reads its configuration from files of the same commit, which the user can refuse at a conflict:
+
+```js
+import { Conflicter, createYoResolveTransform, forceYoFiles } from '@yeoman/conflicter';
+import { createCommitTransform } from '@yeoman/conflicter/commit';
+
+const conflicter = new Conflicter(adapter, options);
+const isConfiguration = file => ['.prettierrc', 'pyproject.toml'].includes(path.basename(file.path));
+
+await store.pipeline(
+  createYoResolveTransform(),
+  forceYoFiles(),
+  formatConfigurations, // what changes the configurations comes before
+  conflicter.createBlockingCommitTransform({ filter: isConfiguration }),
+  formatOthers, // reads the configurations
+  conflicter.createTransform(),
+  createCommitTransform(),
+);
+```
+
+- Every file is held until the last one came. The files of the filter are then committed and forwarded, no longer pending, and the others after them, untouched.
+- Use the same `Conflicter` for both transforms: an answer to overwrite all the files holds in both.
+- The `.yo-resolve` file of the `cwd` is committed with the files of the filter. Give the same `yoResolveFileName` to both transforms when it has another name.
+- The filter gets the file of the store, not only its path, and takes every file the next transforms read, like the ones a configuration loads.
+- A formatter of the files of the filter runs before the transform, filtered to them, and again after it for the others. Before it, it reads the configuration of that moment, which the user can still refuse.
+- Files can depend on files of the filter too: chain a transform for each step, like the `.gitattributes` file first, then the configurations.
+- Give it the options of the commit of the others in `commit`, like `{ write: false }` for a commit in memory.
+- A transform between the conflicter and the commit gets the files of the filter already committed: read `committed` and `stateCleared`, no longer `state`.
+- With `ignoreWhitespace`, a file differing from the disk only by whitespace is not written, and stays in the store as it was generated: read it from the disk.
+- When the user aborts at a later conflict, the files of the filter are already written.
+- With `dryRun`, nothing is written, and the files of the filter stay in the store as they were generated.
+
 ## File state
 
 The conflicter and the commit read and write the state of a file of the store on the fields mem-fs and mem-fs-editor use (`state`, `stateCleared`, `committed`, `isNew`), so the files stay compatible with an editor sharing the store.
