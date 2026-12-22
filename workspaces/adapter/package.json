@@ -47,9 +47,9 @@
     "test": "exnode --coverage --forbid-only"
   },
   "dependencies": {
-    "@inquirer/prompts": "^9.0.0",
+    "@inquirer/prompts": "^10.0.1",
     "chalk": "^6.0.0",
-    "inquirer": "^15.0.0",
+    "inquirer": "^16.0.1",
     "log-symbols": "^7.0.1",
     "ora": "^10.0.0",
     "p-queue": "^10.0.0",
