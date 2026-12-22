@@ -57,7 +57,7 @@
   },
   "devDependencies": {
     "@types/text-table": "^0.2.5",
-    "strip-ansi": "^7.2.0"
+    "strip-ansi": "^8.0.0"
   },
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
